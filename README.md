@@ -35,13 +35,17 @@ See [`docs/proofs/README.md`](docs/proofs/README.md) for the full theorem ledger
 
 ---
 
-## 3. The 3-Droid Science Council (`sci_physics`, `sci_math`, `sci_verify`)
+## 3. The 3-Droid Science Council (`sci_physics`, `sci_math`, `sci_verify`) — VERIFIED (`omega-helix` `9e42e31`)
 
-| Droid | Role | Strand Format | Status |
-|---|---|---|---|
-| **`sci_physics`** | Physical constraints, units, thermal/power bounds, realization checks | `< 30 KB` `OLLMSP02` (`.sp2`, W4 `spcryst`) | `TRAINING ON SPARK — RECEIPT PENDING` |
-| **`sci_math`** | Symbolic/numeric derivations, interval bounds, formula verification | `< 30 KB` `OLLMSP02` (`.sp2`, W4 `spcryst`) | `TRAINING ON SPARK — RECEIPT PENDING` |
-| **`sci_verify`** | Independent adversarial checking, negative controls, receipt hashing | `< 30 KB` `OLLMSP02` (`.sp2`, W4 `spcryst`) | `TRAINING ON SPARK — RECEIPT PENDING` |
+Trained on **`1,025` `omc`-verified pure `.om` scientific programs** packed exclusively into compressed `.omg` (`OMGC`, `V=256`) and Level-3 `.omk` (`OMK01`, `V=1024`) on DGX Spark (`566,400` params each, `200` steps). Every droid achieved **`10/10` (`100%`) `omc` compile validity**, crystallized into a **`3,664 B` (`3.6 KB`) `OLLMSP02` W4 strand**, passed 1-bit tamper refusal (`exit 61`), and passed the `OMKP` firewall:
+
+| Droid | Corpus | `.omg` → `.omk` | Held-Out Loss | `omc` Compile | `OLLMSP02` W4 (`3,664 B`) | `spweval` BPB | Status |
+|---|---|---|---|---|---|---|---|
+| **`sci_physics`** | `524` (`83,103 B`) | `37.9×` | `5.3938 → 0.1644` | **`10/10` (`100%`)** | `3cd33ae784de7c1e...4d785a23` | `0.2377` | **`SPARK-VERIFIED`** (`exit 61` + `OMKP` ok) |
+| **`sci_math`** | `257` (`52,624 B`) | `37.2×` | `5.3954 → 0.1597` | **`10/10` (`100%`)** | `935665335e68c836...751c2133` | `0.2171` | **`SPARK-VERIFIED`** (`exit 61` + `OMKP` ok) |
+| **`sci_verify`** | `244` (`42,299 B`) | `27.3×` | `5.3201 → 0.1976` | **`10/10` (`100%`)** | `86100527d820764f...5033b1b1` | `0.2823` | **`SPARK-VERIFIED`** (`exit 61` + `OMKP` ok) |
+
+Full receipt: [`receipts/SCIENCE_DROID_COUNCIL_20261128.md`](receipts/SCIENCE_DROID_COUNCIL_20261128.md) · Lean 4 source: [`docs/proofs/OmkBaseProofs.lean`](docs/proofs/OmkBaseProofs.lean) (`sha256: 948fd90b...46dc584d`).
 
 > **Binary Policy:** Never commit `.ck`, `.sp`, or `.sp2` binary checkpoints to git. Crystallized `.sp2` strands are published on **Interplane Strand Exchange** (`https://interplane.io/strands/`); this repository commits only text receipts and SHA-256 digests.
 
@@ -64,7 +68,7 @@ See [`docs/proofs/README.md`](docs/proofs/README.md) for the full theorem ledger
 
 | Repository | Pinned Commit | Verified Capability |
 |---|---|---|
-| [`omega-helix`](https://interplane.io/drakestapleton/omega-helix) | `50027fc` | `omkc` `.omk` bootstrap, `telepathy.om`, `OLLMSP02` `spcryst` crystallization, `spweval` |
+| [`omega-helix`](https://interplane.io/drakestapleton/omega-helix) | `9e42e31` | Lean 4 `OmkBaseProofs.lean`, `FORMATS.md`, 3-Droid Science Council (`3,664 B` `.sp2`, `30/30` `omc` compile), `omkc`, `telepathy.om` |
 | [`omega-fleet`](https://interplane.io/drakestapleton/omega-fleet) | `b6a0677` | `0.938 ms` `execpure` sandbox, `3.65 us` `OMEGA-MEMO` hit, `3.11 ms` 3-of-4 BFT quorum, `192,566 frames/sec` HMAC-SHA256 `ocb2:` wake |
 | [`omega-resir`](https://interplane.io/drakestapleton/omega-resir) | `0660f75` | `resir_bot` / `resir_bot_linux` Tier-0 deterministic auditor (`< 5 ms`, 0 LLM tokens), `OMCG01` refusal, `OMBTJ01` undo journal |
 
@@ -74,8 +78,7 @@ See [`docs/proofs/README.md`](docs/proofs/README.md) for the full theorem ledger
 
 | Verify It Yourself Today | What Is Honest-to-God NOT Run Yet |
 |---|---|
-| Run `sh verify_droids.sh` to check canonical `LICENSE` SHA-256, `docs/FORMATS.md`, pinned companion commits, and receipt digests. | **3-Droid Science Council (`sci_physics`, `sci_math`, `sci_verify`)** training + crystallization receipt is `IN PROGRESS` on DGX Spark; exact `.sp2` digests land when the run completes. |
-| Inspect `omega-fleet` (`make spark-test && make bridges-test`) and `omega-resir` (`sh verify_spark.sh`) directly from Interplane `main`. | **Physical multi-node RDMA fabric soak** of `telepathy.om` across separate physical hosts and standalone GPU silicon execution: `NOT_RUN` (verified via Lean 4 theorems + Spark host proofs). |
+| Run `sh verify_droids.sh` to check canonical `LICENSE` SHA-256, `docs/FORMATS.md`, `docs/proofs/OmkBaseProofs.lean`, `receipts/SCIENCE_DROID_COUNCIL_20261128.md`, and `receipts/SHA256SUMS.txt`. | **Physical multi-node RDMA fabric soak** of `telepathy.om` across separate physical hosts and standalone GPU silicon execution: `NOT_RUN` (verified via Lean 4 theorems + Spark host proofs). |
 
 ---
 
