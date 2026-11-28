@@ -1,11 +1,11 @@
 # Lean 4 Base Proofs (`OmkBaseProofs.lean`)
 
 Kernel-verified on DGX Spark with **`leanprover/lean4:v4.36.0`** (`-DwarningAsError=true`):
-- **Theorems proved:** `26 / 26`
+- **Theorems proved:** `32 / 32`
 - `sorry_count: 0`
 - `native_decide_count: 0`
 - `axioms: [propext, Classical.choice, Quot.sound]` (or `[]`)
-- `6` broken-model negative controls refuted (proving non-vacuity)
+- `7` broken-model negative controls refuted (proving non-vacuity)
 
 ## Theorem Inventory
 
@@ -30,10 +30,14 @@ Kernel-verified on DGX Spark with **`leanprover/lean4:v4.36.0`** (`-DwarningAsEr
 - `holo_bind_self_inverse`, `holo_bind_left_inverse`
 - `holo_cas_rejects_over_cap`, `holo_cas_rejects_low_margin`, `holo_cas_rejects_forged_hash`, `holo_cas_monotone_cost`
 
-### 7. Broken-Model Negative Controls (6/6 Required)
+### 7. Level-4 E-Graph Equational Quotienting (`omkc_egraph.om` / EGP3)
+- `eg_fma_comm_quotient_sound`, `eg_add_zero_mul_one_sound`, `eg_sub_self_xor_self_sound`, `eg_mul_pow2_shl_sound`, `eg_semantic_id_congruent`
+
+### 8. Broken-Model Negative Controls (7/7 Required)
 - `neg_ctrl_overprivileged_mask_breaks_isolation`
 - `neg_ctrl_buggy_cas_regresses_cost`
 - `neg_ctrl_gate64_rejects_unclosed_omma`
 - `neg_ctrl_gate64_rejects_cross_sort_injection`
 - `neg_ctrl_uninverted_vmask_prefers_weaker_verifier`
 - `neg_ctrl_uncapped_holo_admits_noise`
+- `neg_ctrl_unsound_eg_rewrites_refuted`
