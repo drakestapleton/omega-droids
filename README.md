@@ -13,7 +13,7 @@
 | Dimension | Cloud "Bots / Agents" | **Omega Droids** |
 |---|---|---|
 | Internal language | Bloated English JSON over remote APIs | Non-English **Omegese** (`T-002` / `ocb2:` / `R45`), `.omg` AST streams, `.omk` motif DAGs; English only at the outer human boundary |
-| Safety boundary | Prompt instructions & best-effort wrappers | **Lean 4 kernel-verified base** (`OmkBaseProofs.lean`: 32/32 theorems, `0 sorry`, 7 negative controls) + hardware `rkey`/`SMMUv3` aperture isolation + `execpure` Landlock/seccomp sandbox |
+| Safety boundary | Prompt instructions & best-effort wrappers | **Lean 4 kernel-verified base** (`OmkBaseProofs.lean`: 38/38 theorems, `0 sorry`, 8 negative controls) + hardware `rkey`/`SMMUv3` aperture isolation + `execpure` Landlock/seccomp sandbox |
 | Specialist footprint | Multi-GB opaque weights behind logins | **`< 30 KB` `OLLMSP02` (`.sp2`) crystallized strands** with cryptographic 1-bit tamper refusal (`rc=61`) |
 | Execution model | Rented cloud GPUs with silent telemetry | Runs on hardware you own (DGX Spark GB10 + Apple Silicon MacBook); pull the network cable and it keeps running |
 
@@ -21,9 +21,9 @@
 
 ## 2. Lean 4 Rooted at the Base (`docs/proofs/OmkBaseProofs.lean`)
 
-Kernel-verified on DGX Spark with **`leanprover/lean4:v4.36.0`** (`sorry_count: 0`, `native_decide_count: 0`, `axioms: [propext, Classical.choice, Quot.sound]`, 7 broken-model negative controls refuted):
+Kernel-verified on DGX Spark with **`leanprover/lean4:v4.36.0`** (`sorry_count: 0`, `native_decide_count: 0`, `axioms: [propext, Classical.choice, Quot.sound]`, 8 broken-model negative controls refuted):
 
-| Group | Verified Theorems (32 Total) |
+| Group | Verified Theorems (38 Total) |
 |---|---|
 | **Zero-Header Wire (`telepathy.om`)** | `raddrEncode` round-trip & injectivity |
 | **Hardware `rkey` / `SMMUv3` Isolation** | `ask_offer_peer_cannot_graft_basis`, `ask_offer_peer_cannot_write_kv` |
@@ -31,9 +31,10 @@ Kernel-verified on DGX Spark with **`leanprover/lean4:v4.36.0`** (`sorry_count: 
 | **Gate 64 Motif & Sort Soundness** | `gate64_accepts_valid_sass_kernel` |
 | **10,240-Bit Holographic VSA Blackboard (`holo_blackboard.om`)** | `holo_bind_self_inverse`, `holo_bind_left_inverse`, `holo_cas_rejects_over_cap`, `holo_cas_rejects_low_margin`, `holo_cas_rejects_forged_hash`, `holo_cas_monotone_cost` |
 | **Level-4 E-Graph Quotienting (`omkc_egraph.om`)** | `eg_fma_comm_quotient_sound`, `eg_add_zero_mul_one_sound`, `eg_sub_self_xor_self_sound`, `eg_mul_pow2_shl_sound`, `eg_semantic_id_congruent` |
-| **7 Broken-Model Negative Controls** | `neg_ctrl_overprivileged_mask_breaks_isolation`, `neg_ctrl_buggy_cas_regresses_cost`, `neg_ctrl_gate64_rejects_unclosed_omma`, `neg_ctrl_gate64_rejects_cross_sort_injection`, `neg_ctrl_uninverted_vmask_prefers_weaker_verifier`, `neg_ctrl_uncapped_holo_admits_noise`, `neg_ctrl_unsound_eg_rewrites_refuted` |
+| **Exact Zero-Float Ring & 4 KiB vRAM (`exact_ring_vram.om`)** | `uor_merkle_delta_exact`, `aqm_hadamard_preserves_norm_doubled`, `aqm_t_gate_preserves_norm`, `vram_fill_roundtrip`, `vram_admit_rejects_mismatch` |
+| **8 Broken-Model Negative Controls** | `neg_ctrl_overprivileged_mask_breaks_isolation`, `neg_ctrl_buggy_cas_regresses_cost`, `neg_ctrl_gate64_rejects_unclosed_omma`, `neg_ctrl_gate64_rejects_cross_sort_injection`, `neg_ctrl_uninverted_vmask_prefers_weaker_verifier`, `neg_ctrl_uncapped_holo_admits_noise`, `neg_ctrl_unsound_eg_rewrites_refuted`, `neg_ctrl_aqm_drift_and_vram_tamper` |
 
-See [`docs/proofs/README.md`](docs/proofs/README.md), [`receipts/HOLO_BLACKBOARD_20261128.md`](receipts/HOLO_BLACKBOARD_20261128.md), and [`receipts/OMKC_EGRAPH_LEVEL4_20261128.md`](receipts/OMKC_EGRAPH_LEVEL4_20261128.md).
+See [`docs/proofs/README.md`](docs/proofs/README.md), [`receipts/HOLO_BLACKBOARD_20261128.md`](receipts/HOLO_BLACKBOARD_20261128.md), [`receipts/OMKC_EGRAPH_LEVEL4_20261128.md`](receipts/OMKC_EGRAPH_LEVEL4_20261128.md), and [`receipts/EXACT_RING_VRAM_20261128.md`](receipts/EXACT_RING_VRAM_20261128.md).
 
 ---
 
@@ -70,7 +71,7 @@ Full receipt: [`receipts/SCIENCE_DROID_COUNCIL_20261128.md`](receipts/SCIENCE_DR
 
 | Repository | Pinned Commit | Verified Capability |
 |---|---|---|
-| [`omega-helix`](https://interplane.io/drakestapleton/omega-helix) | `18dbd72` | Lean 4 `OmkBaseProofs.lean` (`32/32`), `omkc_egraph.om` (Level-4 EGP3), `holo_blackboard.om` (`10,240-bit` VSA + CAS), `vfio_council.om`, `FORMATS.md`, 3-Droid Science Council (`3,664 B` `.sp2`, `30/30` `omc` compile), `omkc`, `telepathy.om` |
+| [`omega-helix`](https://interplane.io/drakestapleton/omega-helix) | `024a252` | Lean 4 `OmkBaseProofs.lean` (`38/38`), `exact_ring_vram.om` (UOR/AQM/vRAM), `omkc_egraph.om` (Level-4 EGP3), `holo_blackboard.om` (`10,240-bit` VSA + CAS), `vfio_council.om`, `FORMATS.md`, 3-Droid Science Council (`3,664 B` `.sp2`, `30/30` `omc` compile), `omkc`, `telepathy.om` |
 | [`omega-fleet`](https://interplane.io/drakestapleton/omega-fleet) | `b6a0677` | `0.938 ms` `execpure` sandbox, `3.65 us` `OMEGA-MEMO` hit, `3.11 ms` 3-of-4 BFT quorum, `192,566 frames/sec` HMAC-SHA256 `ocb2:` wake |
 | [`omega-resir`](https://interplane.io/drakestapleton/omega-resir) | `0660f75` | `resir_bot` / `resir_bot_linux` Tier-0 deterministic auditor (`< 5 ms`, 0 LLM tokens), `OMCG01` refusal, `OMBTJ01` undo journal |
 
