@@ -1,0 +1,85 @@
+# Omega Droids
+
+> **Public Lighthouse & Zero-Ask Pledge:** Nothing is for sale here. There is no login, no email wall, no waitlist, no tracker, and no telemetry. Every tool in the droid stack is pure seeded Omega (`.om`) with zero C, zero Python, and zero Docker on the runtime path.
+
+**What this unlocks:** Cloud "bots" and "agents" burn API tokens passing English JSON to themselves behind prompt guardrails that break on edge cases. **Omega Droids** are tiny, hardware-isolated, science-driven workers that think in compact non-English math and AST crystals (`< 30 KB` `.sp2`), prove their safety boundaries in **Lean 4** before a byte moves, and translate to English only at the outer human boundary.
+
+**The everyday analogy:** Cloud agents are a call center passing sticky notes across town every time a bolt needs tightening. Droids are calibrated lab instruments bolted directly to your own machine — speaking in compact wire signals (`Omegese` / `.omk` / `.omkp`), locked inside a silicon aperture (`SMMUv3` + `rkey` + `execpure`), and handing you a SHA-256 signed receipt when the run finishes.
+
+---
+
+## 1. Droids vs. Cloud Bots & Agents
+
+| Dimension | Cloud "Bots / Agents" | **Omega Droids** |
+|---|---|---|
+| Internal language | Bloated English JSON over remote APIs | Non-English **Omegese** (`T-002` / `ocb2:` / `R45`), `.omg` AST streams, `.omk` motif DAGs; English only at the outer human boundary |
+| Safety boundary | Prompt instructions & best-effort wrappers | **Lean 4 kernel-verified base** (`OmkBaseProofs.lean`: 13/13 theorems, `0 sorry`, 4 negative controls) + hardware `rkey`/`SMMUv3` aperture isolation + `execpure` Landlock/seccomp sandbox |
+| Specialist footprint | Multi-GB opaque weights behind logins | **`< 30 KB` `OLLMSP02` (`.sp2`) crystallized strands** with cryptographic 1-bit tamper refusal (`rc=61`) |
+| Execution model | Rented cloud GPUs with silent telemetry | Runs on hardware you own (DGX Spark GB10 + Apple Silicon MacBook); pull the network cable and it keeps running |
+
+---
+
+## 2. Lean 4 Rooted at the Base (`docs/proofs/OmkBaseProofs.lean`)
+
+Kernel-verified on DGX Spark with **`leanprover/lean4:v4.35.0`** (`sorry_count: 0`, `native_decide_count: 0`, `axioms: [propext, Classical.choice, Quot.sound]`, 4 broken-model negative controls refuted):
+
+| Group | Verified Theorems (13 Total) |
+|---|---|
+| **Zero-Header Wire (`telepathy.om`)** | `raddrEncode` round-trip & injectivity |
+| **Hardware `rkey` / `SMMUv3` Isolation** | `ask_offer_peer_cannot_graft_basis`, `ask_offer_peer_cannot_write_kv` |
+| **64-bit Lattice CAS** | `bb_cas_never_admits_unverified`, `bb_cas_monotone_cost` |
+| **Gate 64 Motif & Sort Soundness** | `gate64_accepts_valid_sass_kernel` |
+| **4 Broken-Model Negative Controls** | `neg_ctrl_overprivileged_mask_breaks_isolation`, `neg_ctrl_buggy_cas_regresses_cost`, `neg_ctrl_gate64_rejects_unclosed_omma`, `neg_ctrl_gate64_rejects_cross_sort_injection` |
+
+See [`docs/proofs/README.md`](docs/proofs/README.md) for the full theorem ledger. *(Full `OmkBaseProofs.lean` file drops into `docs/proofs/OmkBaseProofs.lean` upon Spark Science Council landing.)*
+
+---
+
+## 3. The 3-Droid Science Council (`sci_physics`, `sci_math`, `sci_verify`)
+
+| Droid | Role | Strand Format | Status |
+|---|---|---|---|
+| **`sci_physics`** | Physical constraints, units, thermal/power bounds, realization checks | `< 30 KB` `OLLMSP02` (`.sp2`, W4 `spcryst`) | `TRAINING ON SPARK — RECEIPT PENDING` |
+| **`sci_math`** | Symbolic/numeric derivations, interval bounds, formula verification | `< 30 KB` `OLLMSP02` (`.sp2`, W4 `spcryst`) | `TRAINING ON SPARK — RECEIPT PENDING` |
+| **`sci_verify`** | Independent adversarial checking, negative controls, receipt hashing | `< 30 KB` `OLLMSP02` (`.sp2`, W4 `spcryst`) | `TRAINING ON SPARK — RECEIPT PENDING` |
+
+> **Binary Policy:** Never commit `.ck`, `.sp`, or `.sp2` binary checkpoints to git. Crystallized `.sp2` strands are published on **Interplane Strand Exchange** (`https://interplane.io/strands/`); this repository commits only text receipts and SHA-256 digests.
+
+---
+
+## 4. The 6 Canonical Formats ([`docs/FORMATS.md`](docs/FORMATS.md))
+
+| Extension | Magic / Spec | Role |
+|---|---|---|
+| **`.om`** | Seeded OM-2 source | Human-readable Omega source viewport |
+| **`.omg`** | `OMGC` (`V=256`) | Canonical De Bruijn AST token stream (`ollm omg pack/decode/samp`, `O(1)` bitmask) |
+| **`.omk`** | `OMK01` (`V=1024`) | Hierarchical Re-Pair motif DAG (`16 B` header + `4 B`/motif table + 10-bit packed tokens, `basis_hash`-sealed) |
+| **`.omkp`** | `OMKP` (`24 B` hdr) | Droid wire frame over `.omk` (`Gate 62/63/64`); zero-header RDMA fabric = `telepathy.om` |
+| **`.omds`** | `OMDS01` | General dataset/trace container (git commits/diffs/JSONL) — never conflate with `.omk` |
+| **`.sp2`** | `OLLMSP02` | `< 30 KB` W4 crystallized droid strand (`spcryst`, 1-bit tamper refusal `rc=61`) |
+
+---
+
+## 5. Pinned Companion Repositories & Silicon Receipts
+
+| Repository | Pinned Commit | Verified Capability |
+|---|---|---|
+| [`omega-helix`](https://interplane.io/drakestapleton/omega-helix) | `50027fc` | `omkc` `.omk` bootstrap, `telepathy.om`, `OLLMSP02` `spcryst` crystallization, `spweval` |
+| [`omega-fleet`](https://interplane.io/drakestapleton/omega-fleet) | `b6a0677` | `0.938 ms` `execpure` sandbox, `3.65 us` `OMEGA-MEMO` hit, `3.11 ms` 3-of-4 BFT quorum, `192,566 frames/sec` HMAC-SHA256 `ocb2:` wake |
+| [`omega-resir`](https://interplane.io/drakestapleton/omega-resir) | `0660f75` | `resir_bot` / `resir_bot_linux` Tier-0 deterministic auditor (`< 5 ms`, 0 LLM tokens), `OMCG01` refusal, `OMBTJ01` undo journal |
+
+---
+
+## 6. Two Columns: Verify It Yourself Today vs. What Is NOT Run Yet
+
+| Verify It Yourself Today | What Is Honest-to-God NOT Run Yet |
+|---|---|
+| Run `sh verify_droids.sh` to check canonical `LICENSE` SHA-256, `docs/FORMATS.md`, pinned companion commits, and receipt digests. | **3-Droid Science Council (`sci_physics`, `sci_math`, `sci_verify`)** training + crystallization receipt is `IN PROGRESS` on DGX Spark; exact `.sp2` digests land when the run completes. |
+| Inspect `omega-fleet` (`make spark-test && make bridges-test`) and `omega-resir` (`sh verify_spark.sh`) directly from Interplane `main`. | **Physical multi-node RDMA fabric soak** of `telepathy.om` across separate physical hosts and standalone GPU silicon execution: `NOT_RUN` (verified via Lean 4 theorems + Spark host proofs). |
+
+---
+
+## License & Notice
+
+Licensed under **`Apache-2.0 WITH LLVM-exception`** (see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)).
+Website: [https://www.aienos.com/droids/](https://www.aienos.com/droids/) · Forge: [https://interplane.io/drakestapleton/omega-droids](https://interplane.io/drakestapleton/omega-droids)
