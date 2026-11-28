@@ -1,7 +1,7 @@
 # Holographic VSA Blackboard Receipt (`2026-11-28`)
 
 - **Module:** `omega-helix/tools/omkc/holo_blackboard.om` (Interplane `5510846`, GitHub `dbdea61`)
-- **Proofs:** `docs/proofs/OmkBaseProofs.lean` (`26/26` theorems, `leanprover/lean4:v4.36.0`, `-DwarningAsError=true`, `sorry_count: 0`, `native_decide_count: 0`, standard core axioms `[propext, Classical.choice, Quot.sound]` / `[]`)
+- **Proofs:** `docs/proofs/OmkBaseProofs.lean` (`26/26` theorems, `leanprover/lean4:v4.36.0`, `-DwarningAsError=true`, `sorry_count: 0`, `native_decide_count: 0`, `#print axioms`: `axioms: [propext, Classical.choice, Quot.sound]` and `[]`, `broken_model_controls` / `negative_controls`: 6/6 broken-model negative controls refuted including `neg_ctrl_uncapped_holo_admits_noise`)
 - **Scope:** Pure seeded-`OM-2` host execution on **Apple Silicon macOS ARM64** (`omc-macos`) and **DGX Spark AArch64** (`~/omega-mv/seed/out/omc`). Live 48-SM GB10 VFIO GPU execution is **`NOT_RUN`** (tracked separately under `vfio_council.om`).
 
 ## Verified Bit-Identical Output (macOS ARM64 & DGX Spark AArch64)
