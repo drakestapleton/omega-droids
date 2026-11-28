@@ -81,7 +81,7 @@ Full receipt: [`receipts/SCIENCE_DROID_COUNCIL_20261128.md`](receipts/SCIENCE_DR
 
 | Verify It Yourself Today | What Is Honest-to-God NOT Run Yet |
 |---|---|
-| Run `sh verify_droids.sh` to check canonical `LICENSE` SHA-256, `docs/FORMATS.md`, `docs/proofs/OmkBaseProofs.lean` (`38/38`), `receipts/SCIENCE_DROID_COUNCIL_20261128.md`, `receipts/HOLO_BLACKBOARD_20261128.md`, `receipts/OMKC_EGRAPH_LEVEL4_20261128.md`, `receipts/EXACT_RING_VRAM_20261128.md`, `receipts/GB10_LIVE_VFIO_20261128.md` (`MICROKERNEL_SASS_PASS`, `936.58 TFLOP/s` on 48 SMs, `XID_DELTA=0`), and `receipts/SHA256SUMS.txt`. | **Physical multi-node RDMA fabric soak** of `telepathy.om` across separate physical hosts and **full end-to-end 3-droid LLM loop** inside `vfio_council.om` (`FULL_WORKLOAD_GPU_PASS`): `NOT_RUN`. |
+| Run `sh verify_droids.sh` to check canonical `LICENSE` SHA-256, `docs/FORMATS.md`, `docs/proofs/OmkBaseProofs.lean` (`38/38`), `receipts/SCIENCE_DROID_COUNCIL_20261128.md`, `receipts/HOLO_BLACKBOARD_20261128.md`, `receipts/OMKC_EGRAPH_LEVEL4_20261128.md`, `receipts/EXACT_RING_VRAM_20261128.md`, `receipts/GB10_LIVE_VFIO_20261128.md` (`936.58 TFLOP/s` on 48 SMs, `XID_DELTA=0`), and `receipts/SHA256SUMS.txt`. | **Physical multi-node RDMA fabric soak** of `telepathy.om` across separate physical hosts and **end-to-end 3-droid council dispatch** inside `vfio_council.om`: `NOT_RUN`. |
 
 ---
 
