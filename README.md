@@ -13,7 +13,7 @@
 | Dimension | Cloud "Bots / Agents" | **Omega Droids** |
 |---|---|---|
 | Internal language | Bloated English JSON over remote APIs | Non-English **Omegese** (`T-002` / `ocb2:` / `R45`), `.omg` AST streams, `.omk` motif DAGs; English only at the outer human boundary |
-| Safety boundary | Prompt instructions & best-effort wrappers | **Lean 4 kernel-verified base** (`OmkBaseProofs.lean`: 13/13 theorems, `0 sorry`, 4 negative controls) + hardware `rkey`/`SMMUv3` aperture isolation + `execpure` Landlock/seccomp sandbox |
+| Safety boundary | Prompt instructions & best-effort wrappers | **Lean 4 kernel-verified base** (`OmkBaseProofs.lean`: 26/26 theorems, `0 sorry`, 6 negative controls) + hardware `rkey`/`SMMUv3` aperture isolation + `execpure` Landlock/seccomp sandbox |
 | Specialist footprint | Multi-GB opaque weights behind logins | **`< 30 KB` `OLLMSP02` (`.sp2`) crystallized strands** with cryptographic 1-bit tamper refusal (`rc=61`) |
 | Execution model | Rented cloud GPUs with silent telemetry | Runs on hardware you own (DGX Spark GB10 + Apple Silicon MacBook); pull the network cable and it keeps running |
 
@@ -21,17 +21,18 @@
 
 ## 2. Lean 4 Rooted at the Base (`docs/proofs/OmkBaseProofs.lean`)
 
-Kernel-verified on DGX Spark with **`leanprover/lean4:v4.35.0`** (`sorry_count: 0`, `native_decide_count: 0`, `axioms: [propext, Classical.choice, Quot.sound]`, 4 broken-model negative controls refuted):
+Kernel-verified on DGX Spark with **`leanprover/lean4:v4.36.0`** (`sorry_count: 0`, `native_decide_count: 0`, `axioms: [propext, Classical.choice, Quot.sound]`, 6 broken-model negative controls refuted):
 
-| Group | Verified Theorems (13 Total) |
+| Group | Verified Theorems (26 Total) |
 |---|---|
 | **Zero-Header Wire (`telepathy.om`)** | `raddrEncode` round-trip & injectivity |
 | **Hardware `rkey` / `SMMUv3` Isolation** | `ask_offer_peer_cannot_graft_basis`, `ask_offer_peer_cannot_write_kv` |
-| **64-bit Lattice CAS** | `bb_cas_never_admits_unverified`, `bb_cas_monotone_cost` |
+| **64-bit Lattice CAS & `ATOMG.E.MIN.U64`** | `bb_cas_never_admits_unverified`, `bb_cas_monotone_cost`, `latticeWordCost_pack`, `atomg_min_never_admits_unverified`, `atomg_min_monotone_cost`, `atomg_min_comm`, `atomg_min_assoc` |
 | **Gate 64 Motif & Sort Soundness** | `gate64_accepts_valid_sass_kernel` |
-| **4 Broken-Model Negative Controls** | `neg_ctrl_overprivileged_mask_breaks_isolation`, `neg_ctrl_buggy_cas_regresses_cost`, `neg_ctrl_gate64_rejects_unclosed_omma`, `neg_ctrl_gate64_rejects_cross_sort_injection` |
+| **10,240-Bit Holographic VSA Blackboard (`holo_blackboard.om`)** | `holo_bind_self_inverse`, `holo_bind_left_inverse`, `holo_cas_rejects_over_cap`, `holo_cas_rejects_low_margin`, `holo_cas_rejects_forged_hash`, `holo_cas_monotone_cost` |
+| **6 Broken-Model Negative Controls** | `neg_ctrl_overprivileged_mask_breaks_isolation`, `neg_ctrl_buggy_cas_regresses_cost`, `neg_ctrl_gate64_rejects_unclosed_omma`, `neg_ctrl_gate64_rejects_cross_sort_injection`, `neg_ctrl_uninverted_vmask_prefers_weaker_verifier`, `neg_ctrl_uncapped_holo_admits_noise` |
 
-See [`docs/proofs/README.md`](docs/proofs/README.md) for the full theorem ledger. *(Full `OmkBaseProofs.lean` file drops into `docs/proofs/OmkBaseProofs.lean` upon Spark Science Council landing.)*
+See [`docs/proofs/README.md`](docs/proofs/README.md) and [`receipts/HOLO_BLACKBOARD_20261128.md`](receipts/HOLO_BLACKBOARD_20261128.md).
 
 ---
 
@@ -68,7 +69,7 @@ Full receipt: [`receipts/SCIENCE_DROID_COUNCIL_20261128.md`](receipts/SCIENCE_DR
 
 | Repository | Pinned Commit | Verified Capability |
 |---|---|---|
-| [`omega-helix`](https://interplane.io/drakestapleton/omega-helix) | `9e42e31` | Lean 4 `OmkBaseProofs.lean`, `FORMATS.md`, 3-Droid Science Council (`3,664 B` `.sp2`, `30/30` `omc` compile), `omkc`, `telepathy.om` |
+| [`omega-helix`](https://interplane.io/drakestapleton/omega-helix) | `5510846` | Lean 4 `OmkBaseProofs.lean` (`26/26`), `holo_blackboard.om` (`10,240-bit` VSA + CAS), `vfio_council.om`, `FORMATS.md`, 3-Droid Science Council (`3,664 B` `.sp2`, `30/30` `omc` compile), `omkc`, `telepathy.om` |
 | [`omega-fleet`](https://interplane.io/drakestapleton/omega-fleet) | `b6a0677` | `0.938 ms` `execpure` sandbox, `3.65 us` `OMEGA-MEMO` hit, `3.11 ms` 3-of-4 BFT quorum, `192,566 frames/sec` HMAC-SHA256 `ocb2:` wake |
 | [`omega-resir`](https://interplane.io/drakestapleton/omega-resir) | `0660f75` | `resir_bot` / `resir_bot_linux` Tier-0 deterministic auditor (`< 5 ms`, 0 LLM tokens), `OMCG01` refusal, `OMBTJ01` undo journal |
 
