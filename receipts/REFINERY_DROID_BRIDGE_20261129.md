@@ -2,8 +2,8 @@
 
 - **Date:** `2026-11-29`
 - **Repositories:**
-  - `omega-refinery` (`https://interplane.io/drakestapleton/omega-refinery.git`, mirror `https://github.com/drakestapleton/omega-refinery`)
-  - `omega-droids` (`https://interplane.io/drakestapleton/omega-droids`, mirror `https://github.com/drakestapleton/omega-droids`)
+  - `omega-refinery` (Interplane `spark:git/omega-refinery.git` / [Forge](https://interplane.io/forge/), mirror [`github.com/drakestapleton/omega-refinery`](https://github.com/drakestapleton/omega-refinery))
+  - `omega-droids` (Interplane `spark:git/omega-droids.git` / [Forge](https://interplane.io/forge/), mirror [`github.com/drakestapleton/omega-droids`](https://github.com/drakestapleton/omega-droids))
 - **Zero English Internals / Zero TinyStories:** All droid-to-droid routing uses 24-byte binary `OMKP` v2 frames + `T-002` Trinary wake frames and `OLLMSP02` W4 crystallized strands (never `:18097` TinyStories).
 
 ---

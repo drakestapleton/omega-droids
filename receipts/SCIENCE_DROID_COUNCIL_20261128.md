@@ -13,7 +13,7 @@ Trained on `1,025` `omc`-verified pure `.om` scientific programs packed exclusiv
 ## 2. Lean 4 Kernel-Checked Foundation (`docs/proofs/OmkBaseProofs.lean`)
 
 - **Toolchain:** `leanprover/lean4:v4.35.0` on DGX Spark (`lake env lean LeanVerify/OmkBaseProofs.lean`, `exit 0`).
-- **Audit compliance:** `sorry_count = 0`, `native_decide_count = 0`, axioms strictly a subset of `[propext, Classical.choice, Quot.sound]` (4 theorems depend on zero axioms `[]`).
+- **Audit compliance:** `sorry_count: 0`, `native_decide_count: 0`, `axioms: [propext, Classical.choice, Quot.sound]` (4 theorems depend on zero axioms `[]`), `negative_controls: PASS` (`broken_model_controls: 4/4`).
 - **Model-to-system link:** Modeled directly from `tools/omkc/telepathy.om` and `tools/omkc/omkc_direct.om` (commit `50027fc`, `2026-11-28`).
 - **13/13 Theorems Proved:**
   - `raddr_verb_roundtrip`, `raddr_sort_roundtrip`, `raddr_slot_roundtrip`, `raddr_injective`

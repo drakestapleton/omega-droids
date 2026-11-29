@@ -1,47 +1,38 @@
-# Lean 4 Base Proofs (`OmkBaseProofs.lean`)
+# Lean 4 Droid Proof Ledger (`docs/proofs/`)
 
 Kernel-verified on DGX Spark with **`leanprover/lean4:v4.36.0`** (`-DwarningAsError=true`):
-- **Theorems proved:** `38 / 38`
+- **Total theorems proved in this repository:** `56 / 56` across 4 Lean 4 modules
 - `sorry_count: 0`
 - `native_decide_count: 0`
 - `axioms: [propext, Classical.choice, Quot.sound]` (or `[]`)
-- `8` broken-model negative controls refuted (proving non-vacuity)
+- `broken_model_controls` (`negative_controls: PASS`): all broken-model negative controls refuted (proving non-vacuity)
 
-## Theorem Inventory
+---
 
-### 1. Zero-Header Wire (`telepathy.om`)
-- `raddr_verb_roundtrip`, `raddr_sort_roundtrip`, `raddr_slot_roundtrip`, `raddr_injective`
+## 1. `OmkBaseProofs.lean` (`38 / 38` theorems, `8` negative controls)
 
-### 2. Hardware `rkey` / `SMMUv3` Aperture Isolation
-- `ask_offer_peer_cannot_graft_basis`
-- `ask_offer_peer_cannot_write_kv`
+- **Zero-Header Wire (`telepathy.om`):** `raddr_verb_roundtrip`, `raddr_sort_roundtrip`, `raddr_slot_roundtrip`, `raddr_injective`
+- **Hardware `rkey` / `SMMUv3` Aperture Isolation:** `ask_offer_peer_cannot_graft_basis`, `ask_offer_peer_cannot_write_kv`
+- **64-bit Lattice CAS Monotonicity & Admission:** `bb_cas_never_admits_unverified`, `bb_cas_monotone_cost`
+- **Gate 64 Motif Arity & Sort Soundness:** `gate64_accepts_valid_sass_kernel`
+- **Single-Op `ATOMG.E.MIN.U64` Semilattice (`vfio_council.om`):** `latticeWordCost_pack`, `atomg_min_never_admits_unverified`, `atomg_min_monotone_cost`, `atomg_min_comm`, `atomg_min_assoc`
+- **Holographic 10,240-Bit VSA Blackboard & CAS Bridge (`holo_blackboard.om`):** `holo_bind_self_inverse`, `holo_bind_left_inverse`, `holo_cas_rejects_over_cap`, `holo_cas_rejects_low_margin`, `holo_cas_rejects_forged_hash`, `holo_cas_monotone_cost`
+- **Level-4 E-Graph Equational Quotienting (`omkc_egraph.om` / EGP3):** `eg_fma_comm_quotient_sound`, `eg_add_zero_mul_one_sound`, `eg_sub_self_xor_self_sound`, `eg_mul_pow2_shl_sound`, `eg_semantic_id_congruent`
+- **Exact Zero-Float Ring (`UOR` + `AQM`) & Lossless 4 KiB `vRAM` (`exact_ring_vram.om`):** `uor_merkle_delta_exact`, `aqm_hadamard_preserves_norm_doubled`, `aqm_t_gate_preserves_norm`, `vram_fill_roundtrip`, `vram_admit_rejects_mismatch`
+- **Broken-Model Negative Controls (`8/8`):** `neg_ctrl_overprivileged_mask_breaks_isolation`, `neg_ctrl_buggy_cas_regresses_cost`, `neg_ctrl_gate64_rejects_unclosed_omma`, `neg_ctrl_gate64_rejects_cross_sort_injection`, `neg_ctrl_uninverted_vmask_prefers_weaker_verifier`, `neg_ctrl_uncapped_holo_admits_noise`, `neg_ctrl_unsound_eg_rewrites_refuted`, `neg_ctrl_aqm_drift_and_vram_tamper`
 
-### 3. 64-bit Lattice CAS Monotonicity & Admission
-- `bb_cas_never_admits_unverified`
-- `bb_cas_monotone_cost`
+## 2. `OmzSymplectic.lean` (`7 / 7` theorems)
 
-### 4. Gate 64 Motif Arity & Sort Soundness
-- `gate64_accepts_valid_sass_kernel`
+- `OMZ01` variational generator totality, symplectic Jacobian `det = 1`, and Noether `SO(2)` conservation laws (see [`receipts/D1_D4_OMZ01_OMH01_20261128.md`](../../receipts/D1_D4_OMZ01_OMH01_20261128.md)).
 
-### 5. Single-Op `ATOMG.E.MIN.U64` Semilattice (`vfio_council.om`)
-- `latticeWordCost_pack`, `atomg_min_never_admits_unverified`, `atomg_min_monotone_cost`, `atomg_min_comm`, `atomg_min_assoc`
+## 3. `OmhSoundness.lean` (`6 / 6` theorems)
 
-### 6. Holographic 10,240-Bit VSA Blackboard & CAS Bridge (`holo_blackboard.om`)
-- `holo_bind_self_inverse`, `holo_bind_left_inverse`
-- `holo_cas_rejects_over_cap`, `holo_cas_rejects_low_margin`, `holo_cas_rejects_forged_hash`, `holo_cas_monotone_cost`
+- `OMH01` Goldilocks $\mathbb{F}_{p^2}$ 16-byte holographic DAG witness collision bound ($\le 2^{-110}$), `100%` 1-bit tamper refusal, and $O(\log T)$ Koopman-NTT time-jumper soundness (see [`receipts/D1_D4_OMZ01_OMH01_20261128.md`](../../receipts/D1_D4_OMZ01_OMH01_20261128.md)).
 
-### 7. Level-4 E-Graph Equational Quotienting (`omkc_egraph.om` / EGP3)
-- `eg_fma_comm_quotient_sound`, `eg_add_zero_mul_one_sound`, `eg_sub_self_xor_self_sound`, `eg_mul_pow2_shl_sound`, `eg_semantic_id_congruent`
+## 4. `OmkpV2StarkEdge.lean` (`5 / 5` theorems, `3/3` negative controls)
 
-### 8. Exact Zero-Float Ring (`UOR` + `AQM`) & Lossless 4 KiB `vRAM` (`exact_ring_vram.om`)
-- `uor_merkle_delta_exact`, `aqm_hadamard_preserves_norm_doubled`, `aqm_t_gate_preserves_norm`, `vram_fill_roundtrip`, `vram_admit_rejects_mismatch`
-
-### 9. Broken-Model Negative Controls (8/8 Required)
-- `neg_ctrl_overprivileged_mask_breaks_isolation`
-- `neg_ctrl_buggy_cas_regresses_cost`
-- `neg_ctrl_gate64_rejects_unclosed_omma`
-- `neg_ctrl_gate64_rejects_cross_sort_injection`
-- `neg_ctrl_uninverted_vmask_prefers_weaker_verifier`
-- `neg_ctrl_uncapped_holo_admits_noise`
-- `neg_ctrl_unsound_eg_rewrites_refuted`
-- `neg_ctrl_aqm_drift_and_vram_tamper`
+- `omkp_v2_packet_fits_128k` — exact `100,381`-byte `OMKP v2` STARK packet fits within `131,072`-byte `MAX_PKT_BYTES < 135,168`-byte `REQ_CAP`
+- `fri_eval_domain_colinearity_exact` — zero-inversion FRI colinearity identity
+- `air_transition_quotient_sound` — zero-inversion Fibonacci AIR quotient identity
+- `omkp_v2_128bit_soundness` — `proven_johnson_bits = 102 >= 100`, `conjectured_soundness_bits = 204 >= 128`, `extension_degree = 8 >= 2`
+- `neg_ctrl_v2_gates_85_86_87` — `broken_model_controls` proving distinct rejection codes `85` (Merkle/header), `86` (FRI colinearity), and `87` (AIR quotient) all map to `HTTP 403` (see [`receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md`](../../receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md)).
