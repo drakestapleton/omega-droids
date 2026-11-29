@@ -13,7 +13,7 @@
 | Dimension | Cloud "Bots / Agents" | **Omega Droids** |
 |---|---|---|
 | Internal language | Bloated English JSON over remote APIs | Non-English **Omegese** (`T-002` / `ocb2:` / `R45`), `.omg` AST streams, `.omk` motif DAGs; English only at the outer human boundary |
-| Safety boundary | Prompt instructions & best-effort wrappers | **Lean 4 kernel-verified base** (`docs/proofs/`: 56/56 theorems across 4 modules, `0 sorry`, 11+ negative controls) + hardware `rkey`/`SMMUv3` aperture isolation + `OMKP v2` 128-bit $\mathbb{F}_{p^8}$ STARK edge verifier + `execpure` Landlock/seccomp sandbox |
+| Safety boundary | Prompt instructions & best-effort wrappers | **Lean 4 kernel-verified base** (`docs/proofs/`: 69/69 theorems across 5 modules, `0 sorry`, 15+ negative controls) + hardware `rkey`/`SMMUv3` aperture isolation + `OMKP v2` 128-bit $\mathbb{F}_{p^8}$ STARK edge verifier + `execpure` Landlock/seccomp sandbox + `MR-MoE` async `1:1/1:4/1:16` zero-drift Feistel undo |
 | Specialist footprint | Multi-GB opaque weights behind logins | **`< 30 KB` `OLLMSP02` (`.sp2`) crystallized strands** with cryptographic 1-bit tamper refusal (`rc=61`) |
 | Execution model | Rented cloud GPUs with silent telemetry | Runs on hardware you own (DGX Spark GB10 + Apple Silicon MacBook); pull the network cable and it keeps running |
 
@@ -23,7 +23,7 @@
 
 Kernel-verified on DGX Spark with **`leanprover/lean4:v4.36.0`** (`sorry_count: 0`, `native_decide_count: 0`, `#print axioms: [propext, Classical.choice, Quot.sound]`, `broken_model_controls` / `negative_controls` refuted):
 
-| Group | Verified Theorems (56 Total across 4 Modules) |
+| Group | Verified Theorems (69 Total across 5 Modules) |
 |---|---|
 | **Zero-Header Wire (`telepathy.om`)** | `raddrEncode` round-trip & injectivity |
 | **Hardware `rkey` / `SMMUv3` Isolation** | `ask_offer_peer_cannot_graft_basis`, `ask_offer_peer_cannot_write_kv` |
@@ -34,9 +34,10 @@ Kernel-verified on DGX Spark with **`leanprover/lean4:v4.36.0`** (`sorry_count: 
 | **Exact Zero-Float Ring & 4 KiB vRAM (`exact_ring_vram.om`)** | `uor_merkle_delta_exact`, `aqm_hadamard_preserves_norm_doubled`, `aqm_t_gate_preserves_norm`, `vram_fill_roundtrip`, `vram_admit_rejects_mismatch` |
 | **Symplectic `.omz` & Holographic `.omh` (`OmzSymplectic.lean`, `OmhSoundness.lean`)** | `7/7` `OMZ01` Jacobian `det = 1` + Noether `SO(2)` theorems; `6/6` `OMH01` Goldilocks $\mathbb{F}_{p^2}$ collision-bound ($\le 2^{-110}$) & Koopman-NTT theorems |
 | **`OMKP v2` 128-Bit $\mathbb{F}_{p^8}$ STARK Edge (`OmkpV2StarkEdge.lean`)** | `5/5` theorems (`omkp_v2_packet_fits_128k`, `fri_eval_domain_colinearity_exact`, `air_transition_quotient_sound`, `omkp_v2_128bit_soundness`, `neg_ctrl_v2_gates_85_86_87`) |
-| **Broken-Model Negative Controls** | `8` in `OmkBaseProofs.lean` (`neg_ctrl_overprivileged_mask_breaks_isolation`, `neg_ctrl_buggy_cas_regresses_cost`, `neg_ctrl_gate64_rejects_unclosed_omma`, `neg_ctrl_gate64_rejects_cross_sort_injection`, `neg_ctrl_uninverted_vmask_prefers_weaker_verifier`, `neg_ctrl_uncapped_holo_admits_noise`, `neg_ctrl_unsound_eg_rewrites_refuted`, `neg_ctrl_aqm_drift_and_vram_tamper`) + `3` gate controls in `OmkpV2StarkEdge.lean` (Gates `85`/`86`/`87`) |
+| **`MR-MoE` Multi-Rate Droid Cascade (`MrMoeDroidCascade.lean`)** | `13/13` theorems (`async_droid_schedule_constant_7`, `sync_droid_schedule_burst_28`, `causal_lag_strict_dag`, `om4_rotor_preserves_sq_norm`, `om4_rotor_inv_roundtrip`, `t002_unsigned_stop_demotes_to_inspect`, `prefix_compact_monotone`, `feistel_droid_roundtrip_exact`, `feistel_trajectory_zero_drift` + `4/4` negative controls) |
+| **Broken-Model Negative Controls** | `8` in `OmkBaseProofs.lean` (`neg_ctrl_overprivileged_mask_breaks_isolation`, `neg_ctrl_buggy_cas_regresses_cost`, `neg_ctrl_gate64_rejects_unclosed_omma`, `neg_ctrl_gate64_rejects_cross_sort_injection`, `neg_ctrl_uninverted_vmask_prefers_weaker_verifier`, `neg_ctrl_uncapped_holo_admits_noise`, `neg_ctrl_unsound_eg_rewrites_refuted`, `neg_ctrl_aqm_drift_and_vram_tamper`) + `3` gate controls in `OmkpV2StarkEdge.lean` (Gates `85`/`86`/`87`) + `4` in `MrMoeDroidCascade.lean` (`neg_ctrl_zero_lag_self_loop`, `neg_ctrl_frozen_state_fails_scope_flip`, `neg_ctrl_unsigned_stop_promotion_unsound`, `neg_ctrl_lossy_quant_irreversible`) |
 
-See [`docs/proofs/README.md`](docs/proofs/README.md), [`receipts/HOLO_BLACKBOARD_20261128.md`](receipts/HOLO_BLACKBOARD_20261128.md), [`receipts/OMKC_EGRAPH_LEVEL4_20261128.md`](receipts/OMKC_EGRAPH_LEVEL4_20261128.md), [`receipts/EXACT_RING_VRAM_20261128.md`](receipts/EXACT_RING_VRAM_20261128.md), [`receipts/D1_D4_OMZ01_OMH01_20261128.md`](receipts/D1_D4_OMZ01_OMH01_20261128.md), and [`receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md`](receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md).
+See [`docs/proofs/README.md`](docs/proofs/README.md), [`receipts/HOLO_BLACKBOARD_20261128.md`](receipts/HOLO_BLACKBOARD_20261128.md), [`receipts/OMKC_EGRAPH_LEVEL4_20261128.md`](receipts/OMKC_EGRAPH_LEVEL4_20261128.md), [`receipts/EXACT_RING_VRAM_20261128.md`](receipts/EXACT_RING_VRAM_20261128.md), [`receipts/D1_D4_OMZ01_OMH01_20261128.md`](receipts/D1_D4_OMZ01_OMH01_20261128.md), [`receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md`](receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md), and [`receipts/MRMOE_DROID_EXPANSION_20261129.md`](receipts/MRMOE_DROID_EXPANSION_20261129.md).
 
 ---
 

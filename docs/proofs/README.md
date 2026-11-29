@@ -1,7 +1,7 @@
 # Lean 4 Droid Proof Ledger (`docs/proofs/`)
 
 Kernel-verified on DGX Spark with **`leanprover/lean4:v4.36.0`** (`-DwarningAsError=true`):
-- **Total theorems proved in this repository:** `56 / 56` across 4 Lean 4 modules
+- **Total theorems proved in this repository:** `69 / 69` across 5 Lean 4 modules
 - `sorry_count: 0`
 - `native_decide_count: 0`
 - `axioms: [propext, Classical.choice, Quot.sound]` (or `[]`)
@@ -36,3 +36,11 @@ Kernel-verified on DGX Spark with **`leanprover/lean4:v4.36.0`** (`-DwarningAsEr
 - `air_transition_quotient_sound` — zero-inversion Fibonacci AIR quotient identity
 - `omkp_v2_128bit_soundness` — `proven_johnson_bits = 102 >= 100`, `conjectured_soundness_bits = 204 >= 128`, `extension_degree = 8 >= 2`
 - `neg_ctrl_v2_gates_85_86_87` — `broken_model_controls` proving distinct rejection codes `85` (Merkle/header), `86` (FRI colinearity), and `87` (AIR quotient) all map to `HTTP 403` (see [`receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md`](../../receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md)).
+
+## 5. `MrMoeDroidCascade.lean` (`13 / 13` theorems, `4/4` negative controls)
+
+- **Async Causal-Lag `1:1 / 1:4 / 1:16` Scheduler:** `async_droid_schedule_constant_7`, `sync_droid_schedule_burst_28`, `causal_lag_strict_dag`
+- **`OM4` $4 \times 4$ Signed Orthogonal Rotor State:** `om4_rotor_preserves_sq_norm`, `om4_rotor_inv_roundtrip`
+- **Causal `RG` Surprise Gate & `T-002` Hygiene:** `t002_unsigned_stop_demotes_to_inspect`, `prefix_compact_monotone`
+- **Zero-Drift Exact-Integer Feistel Undo Ledger:** `feistel_droid_roundtrip_exact`, `feistel_trajectory_zero_drift`
+- **Broken-Model Negative Controls (`4/4`):** `neg_ctrl_zero_lag_self_loop`, `neg_ctrl_frozen_state_fails_scope_flip`, `neg_ctrl_unsigned_stop_promotion_unsound`, `neg_ctrl_lossy_quant_irreversible` (see [`receipts/MRMOE_DROID_EXPANSION_20261129.md`](../../receipts/MRMOE_DROID_EXPANSION_20261129.md)).
