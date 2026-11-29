@@ -71,7 +71,7 @@ Full receipt: [`receipts/SCIENCE_DROID_COUNCIL_20261128.md`](receipts/SCIENCE_DR
 
 | Repository | Pinned Commit | Verified Capability |
 |---|---|---|
-| [`omega-helix`](https://interplane.io/drakestapleton/omega-helix) | `024a252` | Lean 4 `OmkBaseProofs.lean` (`38/38`), `exact_ring_vram.om` (UOR/AQM/vRAM), `omkc_egraph.om` (Level-4 EGP3), `holo_blackboard.om` (`10,240-bit` VSA + CAS), `vfio_council.om`, `FORMATS.md`, 3-Droid Science Council (`3,664 B` `.sp2`, `30/30` `omc` compile), `omkc`, `telepathy.om` |
+| [`omega-helix`](https://interplane.io/drakestapleton/omega-helix) | `a11fedd` | D1–D4 (`omkc.om` Gate 64 direct, `council_vfio_gen1.om`, `omz_unfold.om` `OMZ01`, `omh_resonance.om` `OMH01`), `51/51` Lean 4.36.0 proofs (`OmkBaseProofs` + `OmzSymplectic` + `OmhSoundness`), `holo_blackboard.om`, `omkc_egraph.om`, `exact_ring_vram.om` |
 | [`omega-fleet`](https://interplane.io/drakestapleton/omega-fleet) | `b6a0677` | `0.938 ms` `execpure` sandbox, `3.65 us` `OMEGA-MEMO` hit, `3.11 ms` 3-of-4 BFT quorum, `192,566 frames/sec` HMAC-SHA256 `ocb2:` wake |
 | [`omega-resir`](https://interplane.io/drakestapleton/omega-resir) | `0660f75` | `resir_bot` / `resir_bot_linux` Tier-0 deterministic auditor (`< 5 ms`, 0 LLM tokens), `OMCG01` refusal, `OMBTJ01` undo journal |
 
