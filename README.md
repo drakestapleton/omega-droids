@@ -79,6 +79,7 @@ Full receipts: [`receipts/SCIENCE_DROID_COUNCIL_20261128.md`](receipts/SCIENCE_D
 | `omega-fleet` *(Interplane)* | `b6a0677` | `0.938 ms` `execpure` sandbox, `3.65 us` `OMEGA-MEMO` hit, `3.11 ms` 3-of-4 BFT quorum, `192,566 frames/sec` HMAC-SHA256 `ocb2:` wake |
 | [`omega-resir`](https://github.com/drakestapleton/omega-resir) | `945e509` | `resir_bot` / `resir_bot_linux` Tier-0 deterministic auditor (`< 5 ms`, 0 LLM tokens), `OMCG01` refusal, `OMBTJ01` undo journal |
 | [`omega-refinery`](https://github.com/drakestapleton/omega-refinery) | `1ead4a4` | 24/7 pure-OM-2 Formula & Kernel Refinery (`refinery-droid-bridge` `OMKP` v2 / `T-002` non-English router + `18,512`-byte `OLLMSP02` W4 `refinery_math.sp2` strand `rc=61` tamper check + `11/11` Lean 4 theorems in `RefinerySeal.lean`, [`receipts/REFINERY_DROID_BRIDGE_20261129.md`](receipts/REFINERY_DROID_BRIDGE_20261129.md)) |
+| [`omega-telepathy`](https://github.com/drakestapleton/omega-telepathy) | `57eb598` | Standalone 3-node unified Layer-2 `0x88B5` + `en6` Mach-O Telepathy Fabric across Spark + Pi 5 + MacBook (`216,000` wire frames, `436–528 µs` RTT, 128-bit Poseidon2 capability MACs, `0` drops, `72,000/72,000` negative controls rejected, [`receipts/TELEPATHY_L2_MULTIHOST_SOAK_20261129.md`](receipts/TELEPATHY_L2_MULTIHOST_SOAK_20261129.md)) |
 
 ---
 
