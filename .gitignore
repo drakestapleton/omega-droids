@@ -1,0 +1,14 @@
+# Compiled pure-Omega local binaries
+cockpit/bin/
+cockpit/voice/bin/
+train/bin/
+
+# Model checkpoints, strands, and tokenized corpora (never commit to git)
+*.ck
+*.sp
+*.sp2
+*.tok
+
+# OS metadata
+.DS_Store
+._*

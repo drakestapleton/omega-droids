@@ -15,18 +15,18 @@ if [ "$GOT_LIC" != "$EXP_LIC" ]; then
 fi
 echo "PASS: LICENSE sha256 verified ($GOT_LIC)"
 
-# 2. Verify required spec & proof docs exist
-for f in NOTICE README.md AGENTS.md docs/FORMATS.md docs/proofs/README.md; do
+# 2. Verify required spec, proof, and receipt docs exist
+for f in NOTICE README.md AGENTS.md docs/FORMATS.md docs/proofs/README.md receipts/DROID_TRAINING_20261211.md train/suites/SHA256SUMS.txt; do
   if [ ! -s "$f" ]; then
     echo "FAIL: missing required file $f" >&2
     exit 1
   fi
 done
-echo "PASS: core specification & proof ledger files present"
+echo "PASS: core specification, proof ledger & 2026-12-11 training receipt files present"
 
 # 3. Verify zero binary checkpoints committed to git
-if find . -maxdepth 3 \( -name "*.ck" -o -name "*.sp" -o -name "*.sp2" \) | grep -q .; then
-  echo "FAIL: binary checkpoint found in repository tree" >&2
+if find . -maxdepth 4 \( -name "*.ck" -o -name "*.sp" -o -name "*.sp2" -o -name "*.tok" \) | grep -q .; then
+  echo "FAIL: binary checkpoint or tokenized corpus found in repository tree" >&2
   exit 1
 fi
 echo "PASS: zero binary checkpoints in git tree"

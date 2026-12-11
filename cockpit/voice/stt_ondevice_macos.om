@@ -1,0 +1,634 @@
+target macos
+om2
+note omega-droids cockpit/voice/stt_ondevice_macos.om: Pure Seeded-OM-2 On-Device macOS STT
+note Uses Speech.framework SFSpeechURLRecognitionRequest (requiresOnDeviceRecognition=YES) +
+note main-queue NSRunLoop delegate via NG libback ObjC callback (zero network, zero C/Python).
+note CLI: stt-macos <wav_path> | OMEGA_VOICE_WAV=<wav_path> | OMEGA_VOICE_CHECK=1
+
+global g_rg uchar 128
+global g_cbrg uchar 128
+global g_nm uchar 256
+global g_nm2 uchar 64
+global g_fn ulong 16
+global g_sel ulong 8
+global g_wav uchar 2048
+global g_wlen ulong 1
+global g_txt uchar 8192
+global g_tlen ulong 1
+global g_done ulong 1
+global g_ok ulong 1
+global g_fin ulong 1
+global g_cbcnt ulong 1
+global g_num uchar 32
+
+text s_fnd "/System/Library/Frameworks/Foundation.framework/Foundation"
+text s_sph "/System/Library/Frameworks/Speech.framework/Speech"
+text s_gc "objc_getClass"
+text s_sr "sel_registerName"
+text s_ms "objc_msgSend"
+text s_acp "objc_allocateClassPair"
+text s_cam "class_addMethod"
+text s_rcp "objc_registerClassPair"
+text s_env "getenv"
+text s_wr "write"
+text s_sl "strlen"
+text s_mc "memcpy"
+text s_acc "access"
+
+text c_obj "NSObject"
+text c_pi "NSProcessInfo"
+text c_str "NSString"
+text c_rl "NSRunLoop"
+text c_dt "NSDate"
+text c_loc "NSLocale"
+text c_url "NSURL"
+text c_opq "NSOperationQueue"
+text c_rec "SFSpeechRecognizer"
+text c_req "SFSpeechURLRecognitionRequest"
+text c_del "OmegaSTTDelegate"
+
+text m_pi "processInfo"
+text m_args "arguments"
+text m_cnt "count"
+text m_at "objectAtIndex:"
+text m_u8 "UTF8String"
+text m_su8 "stringWithUTF8String:"
+text m_al "alloc"
+text m_in "init"
+text m_rsp "respondsToSelector:"
+text m_loc "localeWithLocaleIdentifier:"
+text m_iloc "initWithLocale:"
+text m_auth "authorizationStatus"
+text m_supp "supportsOnDeviceRecognition"
+text m_av "isAvailable"
+text m_mq "mainQueue"
+text m_sq "setQueue:"
+text m_furl "fileURLWithPath:"
+text m_iurl "initWithURL:"
+text m_sreq "setRequiresOnDeviceRecognition:"
+text m_greq "requiresOnDeviceRecognition"
+text m_sprt "setShouldReportPartialResults:"
+text m_task "recognitionTaskWithRequest:delegate:"
+text m_best "bestTranscription"
+text m_fmt "formattedString"
+text m_mrl "mainRunLoop"
+text m_rmd "runMode:beforeDate:"
+text m_dts "dateWithTimeIntervalSinceNow:"
+
+text m_hyp "speechRecognitionTask:didHypothesizeTranscription:"
+text m_fin "speechRecognitionTask:didFinishRecognition:"
+text m_suc "speechRecognitionTask:didFinishSuccessfully:"
+text m_can "speechRecognitionTaskWasCancelled:"
+text m_s4 "v@:@@"
+text m_sb "v@:@B"
+text m_s3 "v@:@"
+
+text s_mode "kCFRunLoopDefaultMode"
+text s_lang "en-US"
+text s_probe "/tmp/omega_stt_probe.wav"
+text s_echk "OMEGA_VOICE_CHECK"
+text s_ewav "OMEGA_VOICE_WAV"
+text s_efrc "OMEGA_VOICE_FORCE_TASK"
+
+text s_p1 "STT-MACOS CHECK PASS (SFSpeechURLRecognitionRequest requiresOnDeviceRecognition=1 supportsOnDevice="
+text s_p2 " authStatus="
+text s_p3 " available="
+text s_p4 " libback=OK zero-network)\n"
+text s_use "ERR: usage: stt-macos <wav_path> (or OMEGA_VOICE_WAV=<wav_path>)\n"
+text s_eno "ERR: wav file missing or unreadable\n"
+text s_eod "ERR: on-device speech recognition unavailable (supportsOnDeviceRecognition=0); refusing cloud fallback\n"
+text s_etc1 "ERR: macOS Speech TCC not authorized (authorizationStatus="
+text s_etc2 ", need 3=Authorized; run interactively in Terminal/App bundle with Speech Recognition permission)\n"
+text s_edel "ERR: failed to register OmegaSTTDelegate\n"
+text s_erec "ERR: failed to initialize SFSpeechRecognizer\n"
+text s_ereq "ERR: failed to enforce requiresOnDeviceRecognition=YES\n"
+text s_etask "ERR: on-device recognition task failed or produced empty transcript\n"
+text s_nl "\n"
+
+fn p64 o ulong v ulong to void
+  for i ulong 8
+    put g_rg add o i uchar and shr v mul i ulong 8 ulong 255
+  end
+end
+
+fn g64 o ulong to ulong
+  v = ulong 0
+  for i ulong 8
+    v = or v shl ulong get g_rg add o i mul i ulong 8
+  end
+  ret v
+end
+
+fn cbp64 o ulong v ulong to void
+  for i ulong 8
+    put g_cbrg add o i uchar and shr v mul i ulong 8 ulong 255
+  end
+end
+
+fn cbg64 o ulong to ulong
+  v = ulong 0
+  for i ulong 8
+    v = or v shl ulong get g_cbrg add o i mul i ulong 8
+  end
+  ret v
+end
+
+fn set_nm s view uchar * to void
+  n = len s
+  if gt n ulong 250
+    n = ulong 250
+  end
+  for i ulong n bound 256
+    put g_nm i get s i
+  end
+  put g_nm n uchar 0
+end
+
+fn set_nm2 s view uchar * to void
+  n = len s
+  if gt n ulong 60
+    n = ulong 60
+  end
+  for i ulong n bound 64
+    put g_nm2 i get s i
+  end
+  put g_nm2 n uchar 0
+end
+
+fn dl_open s view uchar * to ulong
+  set_nm s
+  p64 ulong 0 ulong libptr g_nm 0 256
+  p64 ulong 8 ulong 2
+  lr = libcall ulong libfn 0 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn dls s view uchar * to ulong
+  set_nm s
+  p64 ulong 0 ulong 18446744073709551614
+  p64 ulong 8 ulong libptr g_nm 0 256
+  lr = libcall ulong libfn 1 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn ucl s view uchar * to ulong
+  set_nm s
+  p64 ulong 0 ulong libptr g_nm 0 256
+  lr = libcall get g_fn 0 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn usl s view uchar * to ulong
+  set_nm s
+  p64 ulong 0 ulong libptr g_nm 0 256
+  lr = libcall get g_fn 1 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn umsg0 obj ulong sel ulong to ulong
+  p64 ulong 0 obj
+  p64 ulong 8 sel
+  lr = libcall get g_fn 2 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn umsg1 obj ulong sel ulong a0 ulong to ulong
+  p64 ulong 0 obj
+  p64 ulong 8 sel
+  p64 ulong 16 a0
+  lr = libcall get g_fn 2 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn umsg2 obj ulong sel ulong a0 ulong a1 ulong to ulong
+  p64 ulong 0 obj
+  p64 ulong 8 sel
+  p64 ulong 16 a0
+  p64 ulong 24 a1
+  lr = libcall get g_fn 2 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn cb_msg0 obj ulong sel ulong to ulong
+  cbp64 ulong 0 obj
+  cbp64 ulong 8 sel
+  lr = libcall get g_fn 2 g_cbrg 0 128
+  ret cbg64 ulong 0
+end
+
+fn cb_strlen ptr ulong to ulong
+  if eq ptr ulong 0
+    ret ulong 0
+  end
+  cbp64 ulong 0 ptr
+  lr = libcall get g_fn 8 g_cbrg 0 128
+  ret cbg64 ulong 0
+end
+
+fn cb_save_trans tr ulong to void
+  if eq tr ulong 0
+    ret
+  end
+  fs = cb_msg0 tr get g_sel 1
+  if eq fs ulong 0
+    ret
+  end
+  utfp = cb_msg0 fs get g_sel 2
+  n = cb_strlen utfp
+  if eq n ulong 0
+    ret
+  end
+  if gt n ulong 8180
+    n = ulong 8180
+  end
+  cbp64 ulong 0 ulong libptr g_txt 0 8192
+  cbp64 ulong 8 utfp
+  cbp64 ulong 16 n
+  lr = libcall get g_fn 9 g_cbrg 0 128
+  put g_txt n uchar 0
+  put g_tlen 0 n
+end
+
+fn libback k ulong a ulong b ulong c ulong d ulong e ulong to ulong
+  put g_cbcnt 0 add get g_cbcnt 0 ulong 1
+  if eq k ulong 0
+    cb_save_trans d
+    ret ulong 0
+  end
+  if eq k ulong 1
+    if ne d ulong 0
+      tr = cb_msg0 d get g_sel 0
+      cb_save_trans tr
+      put g_fin 0 ulong 1
+    end
+    ret ulong 0
+  end
+  if eq k ulong 2
+    put g_ok 0 and d ulong 255
+    put g_done 0 ulong 1
+    ret ulong 0
+  end
+  if eq k ulong 3
+    put g_ok 0 ulong 0
+    put g_done 0 ulong 1
+    ret ulong 0
+  end
+  ret ulong 0
+end
+
+fn c_write fd ulong ptr ulong n ulong to void
+  p64 ulong 0 fd
+  p64 ulong 8 ptr
+  p64 ulong 16 n
+  lr = libcall get g_fn 7 g_rg 0 128
+end
+
+fn wr_lit fd ulong s view uchar * to void
+  set_nm s
+  c_write fd ulong libptr g_nm 0 256 len s
+end
+
+fn wr_u64 fd ulong v ulong to void
+  if eq v ulong 0
+    put g_num 0 uchar 48
+    c_write fd ulong libptr g_num 0 32 ulong 1
+    ret
+  end
+  k = ulong 0
+  x = v
+  while gt x ulong 0 bound 24
+    put g_num k uchar add ulong 48 rem x ulong 10
+    x = div x ulong 10
+    k = add k ulong 1
+  end
+  i = ulong 0
+  j = sub k ulong 1
+  while lt i j bound 24
+    a = get g_num i
+    put g_num i get g_num j
+    put g_num j a
+    i = add i ulong 1
+    j = sub j ulong 1
+  end
+  c_write fd ulong libptr g_num 0 32 k
+end
+
+fn c_getenv s view uchar * to ulong
+  set_nm s
+  p64 ulong 0 ulong libptr g_nm 0 256
+  lr = libcall get g_fn 6 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn c_strlen ptr ulong to ulong
+  if eq ptr ulong 0
+    ret ulong 0
+  end
+  p64 ulong 0 ptr
+  lr = libcall get g_fn 8 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn c_memcpy dst ulong src ulong n ulong to void
+  if eq n ulong 0
+    ret
+  end
+  p64 ulong 0 dst
+  p64 ulong 8 src
+  p64 ulong 16 n
+  lr = libcall get g_fn 9 g_rg 0 128
+end
+
+fn c_access_r to bool
+  p64 ulong 0 ulong libptr g_wav 0 2048
+  p64 ulong 8 ulong 4
+  lr = libcall get g_fn 10 g_rg 0 128
+  ret eq g64 ulong 0 ulong 0
+end
+
+fn nsstr_lit s view uchar * to ulong
+  cs = ucl c_str
+  sl = usl m_su8
+  set_nm s
+  ret umsg1 cs sl ulong libptr g_nm 0 256
+end
+
+fn nsstr_wav to ulong
+  cs = ucl c_str
+  sl = usl m_su8
+  ret umsg1 cs sl ulong libptr g_wav 0 2048
+end
+
+fn date_after dt_sec f64 to ulong
+  cd = ucl c_dt
+  sd = usl m_dts
+  p64 ulong 0 cd
+  p64 ulong 8 sd
+  p64 ulong 64 bitcast ulong dt_sec
+  lr = libcall get g_fn 2 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn init_syms to bool
+  h0 = dl_open s_fnd
+  h1 = dl_open s_sph
+  if eq h0 ulong 0
+    ret false
+  end
+  if eq h1 ulong 0
+    ret false
+  end
+  put g_fn 0 dls s_gc
+  put g_fn 1 dls s_sr
+  put g_fn 2 dls s_ms
+  put g_fn 3 dls s_acp
+  put g_fn 4 dls s_cam
+  put g_fn 5 dls s_rcp
+  put g_fn 6 dls s_env
+  put g_fn 7 dls s_wr
+  put g_fn 8 dls s_sl
+  put g_fn 9 dls s_mc
+  put g_fn 10 dls s_acc
+  for i ulong 11
+    if eq get g_fn i ulong 0
+      ret false
+    end
+  end
+  put g_sel 0 usl m_best
+  put g_sel 1 usl m_fmt
+  put g_sel 2 usl m_u8
+  ret true
+end
+
+fn add_meth cl ulong mname view uchar * imp ulong sig view uchar * to bool
+  sel = usl mname
+  set_nm2 sig
+  p64 ulong 0 cl
+  p64 ulong 8 sel
+  p64 ulong 16 imp
+  p64 ulong 24 ulong libptr g_nm2 0 64
+  lr = libcall get g_fn 4 g_rg 0 128
+  ret eq and g64 ulong 0 ulong 255 ulong 1
+end
+
+fn reg_delegate to ulong
+  base = ucl c_obj
+  if eq base ulong 0
+    ret ulong 0
+  end
+  set_nm c_del
+  p64 ulong 0 base
+  p64 ulong 8 ulong libptr g_nm 0 256
+  p64 ulong 16 ulong 0
+  lr = libcall get g_fn 3 g_rg 0 128
+  cl = g64 ulong 0
+  if eq cl ulong 0
+    ret ulong 0
+  end
+  if not add_meth cl m_hyp ulong libfn 2 m_s4
+    ret ulong 0
+  end
+  if not add_meth cl m_fin ulong libfn 3 m_s4
+    ret ulong 0
+  end
+  if not add_meth cl m_suc ulong libfn 4 m_sb
+    ret ulong 0
+  end
+  if not add_meth cl m_can ulong libfn 5 m_s3
+    ret ulong 0
+  end
+  p64 ulong 0 cl
+  lr = libcall get g_fn 5 g_rg 0 128
+  ret cl
+end
+
+fn make_recognizer to ulong
+  cr = ucl c_rec
+  if eq cr ulong 0
+    ret ulong 0
+  end
+  cloc = ucl c_loc
+  loc = umsg1 cloc usl m_loc nsstr_lit s_lang
+  rec = umsg1 umsg0 cr usl m_al usl m_iloc loc
+  if eq rec ulong 0
+    rec = umsg0 umsg0 cr usl m_al usl m_in
+  end
+  if eq rec ulong 0
+    ret ulong 0
+  end
+  mq = umsg0 ucl c_opq usl m_mq
+  z = umsg1 rec usl m_sq mq
+  ret rec
+end
+
+fn make_url_req ns_path ulong to ulong
+  url = umsg1 ucl c_url usl m_furl ns_path
+  if eq url ulong 0
+    ret ulong 0
+  end
+  rq = umsg1 umsg0 ucl c_req usl m_al usl m_iurl url
+  if eq rq ulong 0
+    ret ulong 0
+  end
+  z = umsg1 rq usl m_sreq ulong 1
+  z = umsg1 rq usl m_sprt ulong 1
+  od = and umsg0 rq usl m_greq ulong 255
+  if ne od ulong 1
+    ret ulong 0
+  end
+  ret rq
+end
+
+fn load_wav_arg to void
+  put g_wlen 0 ulong 0
+  put g_wav 0 uchar 0
+  pi = umsg0 ucl c_pi usl m_pi
+  args = umsg0 pi usl m_args
+  cnt = umsg0 args usl m_cnt
+  ptr = ulong 0
+  if ge cnt ulong 2
+    ns = umsg1 args usl m_at ulong 1
+    if ne ns ulong 0
+      ptr = umsg0 ns usl m_u8
+    end
+  end
+  if eq ptr ulong 0
+    ptr = c_getenv s_ewav
+  end
+  if eq ptr ulong 0
+    ret
+  end
+  n = c_strlen ptr
+  if gt n ulong 2040
+    n = ulong 2040
+  end
+  c_memcpy ulong libptr g_wav 0 2048 ptr n
+  put g_wav n uchar 0
+  put g_wlen 0 n
+end
+
+fn run_check cl ulong rec ulong to int
+  del = umsg0 umsg0 cl usl m_al usl m_in
+  if eq del ulong 0
+    wr_lit ulong 2 s_edel
+    ret int 3
+  end
+  rsp = and umsg1 del usl m_rsp usl m_fin ulong 255
+  if ne rsp ulong 1
+    wr_lit ulong 2 s_edel
+    ret int 3
+  end
+  put g_done 0 ulong 0
+  put g_ok 0 ulong 0
+  put g_cbcnt 0 ulong 0
+  z = umsg2 del usl m_suc ulong 0 ulong 1
+  if ne get g_done 0 ulong 1
+    wr_lit ulong 2 s_edel
+    ret int 3
+  end
+  if ne get g_ok 0 ulong 1
+    wr_lit ulong 2 s_edel
+    ret int 3
+  end
+  if eq get g_cbcnt 0 ulong 0
+    wr_lit ulong 2 s_edel
+    ret int 3
+  end
+  put g_done 0 ulong 0
+  rq = make_url_req nsstr_lit s_probe
+  if eq rq ulong 0
+    wr_lit ulong 2 s_ereq
+    ret int 3
+  end
+  supp = and umsg0 rec usl m_supp ulong 255
+  avail = and umsg0 rec usl m_av ulong 255
+  auth = umsg0 ucl c_rec usl m_auth
+  wr_lit ulong 1 s_p1
+  wr_u64 ulong 1 supp
+  wr_lit ulong 1 s_p2
+  wr_u64 ulong 1 auth
+  wr_lit ulong 1 s_p3
+  wr_u64 ulong 1 avail
+  wr_lit ulong 1 s_p4
+  ret int 0
+end
+
+fn pump_stt to void
+  rl = umsg0 ucl c_rl usl m_mrl
+  srm = usl m_rmd
+  mode = nsstr_lit s_mode
+  tick = ulong 0
+  while lt tick ulong 600 bound 600
+    if ne get g_done 0 ulong 0
+      break
+    end
+    dt = date_after 0.05
+    z = umsg2 rl srm mode dt
+    tick = add tick ulong 1
+  end
+end
+
+fn main to int
+  if not init_syms
+    ret int 1
+  end
+  cl = reg_delegate
+  if eq cl ulong 0
+    wr_lit ulong 2 s_edel
+    ret int 3
+  end
+  rec = make_recognizer
+  if eq rec ulong 0
+    wr_lit ulong 2 s_erec
+    ret int 3
+  end
+  if ne c_getenv s_echk ulong 0
+    ret run_check cl rec
+  end
+  load_wav_arg
+  if eq get g_wlen 0 ulong 0
+    wr_lit ulong 2 s_use
+    ret int 2
+  end
+  if not c_access_r
+    wr_lit ulong 2 s_eno
+    ret int 2
+  end
+  supp = and umsg0 rec usl m_supp ulong 255
+  if eq supp ulong 0
+    wr_lit ulong 2 s_eod
+    ret int 3
+  end
+  auth = umsg0 ucl c_rec usl m_auth
+  if ne auth ulong 3
+    if eq c_getenv s_efrc ulong 0
+      wr_lit ulong 2 s_etc1
+      wr_u64 ulong 2 auth
+      wr_lit ulong 2 s_etc2
+      ret int 4
+    end
+  end
+  rq = make_url_req nsstr_wav
+  if eq rq ulong 0
+    wr_lit ulong 2 s_ereq
+    ret int 3
+  end
+  del = umsg0 umsg0 cl usl m_al usl m_in
+  put g_done 0 ulong 0
+  put g_ok 0 ulong 0
+  put g_fin 0 ulong 0
+  put g_tlen 0 ulong 0
+  task = umsg2 rec usl m_task rq del
+  if eq task ulong 0
+    wr_lit ulong 2 s_etask
+    ret int 5
+  end
+  pump_stt
+  if gt get g_tlen 0 ulong 0
+    c_write ulong 1 ulong libptr g_txt 0 8192 get g_tlen 0
+    wr_lit ulong 1 s_nl
+    ret int 0
+  end
+  wr_lit ulong 2 s_etask
+  ret int 5
+end

@@ -1,0 +1,1825 @@
+om2
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note train/src/engine_backtrans.om:
+note Pure Seeded OM-2 Program-First Back-Translation Data Engine for Omega Droids.
+note Pipeline:
+note 1. Checks ~/handoffs/BOARD.md so :18090 is never called during an active GPU CLAIM.
+note 2. Generates diverse valid non-constant .om functions across 4 signature shapes,
+note    compiles via omc, executes under execpure on test vectors, discards constant fns.
+note 3. Qwen4 Call 1 (127.0.0.1:18090 qwen4-35b-a3b-nvfp4): writes 1-line English note.
+note 4. Qwen4 Call 2 (independent request): re-implements .om function from note + sig.
+note 5. Equivalence Oracle: compiles & runs Call 2 under execpure on the exact same test
+note    vectors and keeps the pair ONLY if outputs match bit-for-bit on every input!
+note 6. Includes --selftest-disagree negative control proving disagreeing pairs are rejected.
+
+global gState ulong 24
+note 0=targetPairs, 1=keptTrain, 2=keptVal, 3=rejectedDisagree, 4=rejectedConst
+note 5=rejectedCompile, 6=qwenErr, 7=pkLen, 8=pkCnt, 9=reqLen, 10=respLen
+note 11=outLen1, 12=outLen2, 13=noteLen, 14=bodyLen, 15=candLen, 16=harnLen, 17=seed
+global gFds int 4
+
+global gOmcPath uchar 2048
+global gTmpDir uchar 2048
+global gBoardPath uchar 2048
+global gOutTrain uchar 2048
+global gOutVal uchar 2048
+global gPathA uchar 4096
+global gPathB uchar 4096
+global gPathC uchar 4096
+global gLens ulong 10
+note 0=omc, 1=tmp, 2=board, 3=outTr, 4=outVal, 5=pathA, 6=pathB, 7=pathC
+
+global gCandBuf uchar 4096
+global gHarnBuf uchar 16384
+global gOut1Buf uchar 8192
+global gOut2Buf uchar 8192
+global gNoteBuf uchar 512
+global gBodyBuf uchar 4096
+global gRecBuf uchar 8192
+global gRecLen ulong 1
+
+global gReqBuf uchar 16384
+global gRespBuf uchar 32768
+global gJsonBuf uchar 8192
+global gJsonLen ulong 1
+global gBoardBuf uchar 65536
+global gBoardLen ulong 1
+
+global gPkBuf uchar 8192
+global gWst uchar 8
+global gTmpNum uchar 32
+global gZeroByte uchar 2
+global gSeenVec ulong 4096
+global gSeenCnt ulong 1
+
+text tUsage "usage: engine_backtrans [--selftest-disagree <omc> <tmp_dir>] | [--emit-synth <omc> <tmp_dir> <out_train.om> <out_val.om> <count>] | <omc> <tmp_dir> <board_md> <out_train.om> <out_val.om> <target_pairs> <seed>\n"
+text tSelfDis "--selftest-disagree"
+text tEmitSyn "--emit-synth"
+text tEmitOk "ENGINE_SYNTH_PROG_OK train="
+text tEmitVal " val="
+text tEmitRej " rej="
+text tDisPass "SELFTEST_DISAGREE_PASS rejected=1 kept=0\n"
+text tDisFail "SELFTEST_DISAGREE_FAIL disagreeing pair was NOT rejected\n"
+text tBoardBusy "BACKTRANS_DEFERRED: active GPU CLAIM in BOARD.md\n"
+text tNull "/dev/null"
+text tNl "\n"
+text tTmpSrc "/_bt_tmp.om"
+text tTmpBin "/_bt_tmp.bin"
+text tTmpOut "/_bt_tmp.out"
+text tClaimTok "| CLAIM |"
+text tRelTok "| RELEASE |"
+
+text tSig1 "a ulong to ulong"
+text tSig2 "a ulong b ulong to ulong"
+text tSig3 "a ulong b ulong c ulong to ulong"
+text tSig4 "a view ulong 8 n ulong to ulong"
+text tSig6 "a view uchar 16 n ulong to ulong"
+text tNotePfx "note "
+text tFnSolve "fn solve "
+text tEndNl "end\n"
+text tDisProgA "ret add a b\nend\n"
+text tDisProgB "ret add a add b 1\nend\n"
+
+text tHttpLine1 "POST /v1/chat/completions HTTP/1.1"
+text tHttpHost "Host: 127.0.0.1:18090"
+text tHttpCt "Content-Type: application/json"
+text tHttpConn "Connection: close"
+text tHttpCl "Content-Length: "
+text tJsonPre1 "{\"model\":\"qwen4-35b-a3b-nvfp4\",\"temperature\":0.1,\"max_tokens\":52,\"chat_template_kwargs\":{\"enable_thinking\":false},\"messages\":[{\"role\":\"system\",\"content\":\"Write ONE concise plain-English sentence (<95 chars) describing this Omega function with exact constants. Start with Return/Count/Sum. No markdown.\"},{\"role\":\"user\",\"content\":\""
+text tJsonPre2 "{\"model\":\"qwen4-35b-a3b-nvfp4\",\"temperature\":0.1,\"max_tokens\":120,\"chat_template_kwargs\":{\"enable_thinking\":false},\"messages\":[{\"role\":\"system\",\"content\":\"Write ONLY valid Omega (om2) body lines ending with end. Prefix ops ONLY (add sub mul div rem and or xor shl shr eq ne lt le gt ge). Use ret EXPR (NEVER ret =). Typed locals (s = ulong 0). No prose, no fences, no fn line. Ex1:\\ns = add a b\\nif gt s 50\\nret ulong 50\\nend\\nret s\\nend\\nEx2:\\nc = ulong 0\\nfor i ulong n bound 8\\nif ge get a i 4\\nc = add c 1\\nend\\nend\\nret c\\nend\"},{\"role\":\"user\",\"content\":\""
+text tJsonSuf "\"}]}"
+text tContentKey "\"content\":\""
+text tFence "```"
+text tMsgOk "ENGINE_BACKTRANS_OK train="
+text tMsgVal " val="
+text tMsgDis " rej_disagree="
+text tMsgCmp " rej_compile="
+text tMsgQwn " qwen_err="
+
+text tHarnPfx "om2\nfn pnum v ulong to void\nb = new uchar 24 0\np = ulong 24\nx = v\nwhile true bound 24\np = sub p 1\nput b p uchar add 48 rem x 10\nx = div x 10\nif eq x 0\nbreak\nend\nend\nr = write 1 b p sub 24 p\ns = new uchar 1 32\nr2 = write 1 s 0 1\nend\nfn solve "
+text tHarnM1 "fn main to int\npnum solve 0\npnum solve 1\npnum solve 2\npnum solve 5\npnum solve 7\npnum solve 12\npnum solve 31\npnum solve 64\npnum solve 127\npnum solve 255\npnum solve 513\nret 0\nend\n"
+text tHarnM2 "fn main to int\npnum solve 0 0\npnum solve 1 2\npnum solve 5 3\npnum solve 12 7\npnum solve 30 40\npnum solve 100 25\npnum solve 255 17\npnum solve 1024 33\npnum solve 7 99\nret 0\nend\n"
+text tHarnM3 "fn main to int\npnum solve 0 0 0\npnum solve 1 2 3\npnum solve 10 20 15\npnum solve 50 10 30\npnum solve 100 200 150\npnum solve 7 19 31\npnum solve 255 64 128\npnum solve 300 40 120\nret 0\nend\n"
+text tHarnM4 "fn run4 a view ulong 8 to void\npnum solve a 0\npnum solve a 3\npnum solve a 8\nend\nfn main to int\na = new ulong 8 0\nput a 0 1\nput a 1 4\nput a 2 2\nput a 3 9\nput a 4 3\nput a 5 7\nput a 6 5\nput a 7 12\nrun4 view a\nput a 0 20\nput a 1 5\nput a 2 15\nput a 3 2\nput a 4 30\nput a 5 1\nput a 6 8\nput a 7 10\nrun4 view a\nret 0\nend\n"
+text tHarnM6 "fn run6 a view uchar 16 to void\npnum solve a 0\npnum solve a 6\npnum solve a 16\nend\nfn main to int\na = new uchar 16 0\nput a 0 10\nput a 1 32\nput a 2 48\nput a 3 65\nput a 4 97\nput a 5 120\nput a 6 32\nput a 7 48\nput a 8 65\nput a 9 90\nput a 10 97\nput a 11 122\nput a 12 200\nput a 13 10\nput a 14 0\nput a 15 255\nrun6 view a\nret 0\nend\n"
+
+text tP6_a "c = ulong 0\nfor i ulong n bound 16\nif ge ulong get a i "
+text tP6_b "\nc = add c 1\nend\nend\nret c\nend\n"
+text tP6_c "s = ulong 0\nfor i ulong n bound 16\ns = xor s ulong get a i\nend\nret add s "
+text tP4_h "st = ulong 0\nfor i ulong n bound 8\nif ge get a i "
+text tP4_i "\nst = add st 1\nelse\nif gt st 0\nst = sub st 1\nend\nend\nend\nret st\nend\n"
+text tP4_j "i1 = and add n "
+text tP4_k " 7\nret add get a i1 "
+
+text tES0a "compute (a * "
+text tES0b " + "
+text tES0c ") mod "
+text tES1a "xor a with a shifted right by "
+text tES1b " and mask with "
+text tES2a "if a > "
+text tES2b " return a - "
+text tES2c " else return a + "
+text tES3a "return a * "
+text tES3b " + b * "
+text tES3c " clamped to ceiling "
+text tES4a "pack low "
+text tES4b " bits of a and low "
+text tES4c " bits of b shifted left by "
+text tES5a "return |a - b| plus "
+text tES5b " when a >= b else b - a"
+text tES6a "return c + "
+text tES6b " if a + b > c else a + b + "
+text tES7a "return min(a, b, c) + "
+text tES8a "sum elements in a[0..n) that are >= "
+text tES9a "count elements in a[0..n) with value mod "
+text tES9b " equal to "
+text tES10a "return max over a[0..n) of (a[i] + "
+text tES10b ") or 0 if empty"
+text tES11a "compute ((a & "
+text tES11b ") ^ (b & "
+text tES11c ")) | (c & "
+text tES11d ")"
+text tES12a "count bytes in a[0..n) that are >= "
+text tES13a "xor all bytes in a[0..n) and add "
+text tES14a "step counter +1 when a[i] >= "
+text tES14b " else -1 clamped >= 0 and return final state"
+text tES15a "lookup a[(n + "
+text tES15b ") & 7] and add "
+
+note Program-first candidate building blocks
+text tP1_a "x = add mul a "
+text tP1_b " "
+text tP1_c "\nret rem x "
+text tP1_d "\nend\n"
+text tP1_e "x = xor a shr a "
+text tP1_f "\nret and x "
+text tP1_g "if gt a "
+text tP1_h "\nret sub a "
+text tP1_i "\nend\nret add a "
+text tP2_a "x = add mul a "
+text tP2_b " mul b "
+text tP2_c "\nif gt x "
+text tP2_d "\nret ulong "
+text tP2_e "\nend\nret x\nend\n"
+text tP2_f "ret or and a "
+text tP2_g " shl and b "
+text tP2_h "\nif lt a b\nret sub b a\nend\nret add sub a b "
+text tP3_a "s = add a b\nif gt s c\nret add c "
+text tP3_b "\nend\nret add s "
+text tP3_c "lo = a\nif lt b lo\nlo = b\nend\nif lt c lo\nlo = c\nend\nret add lo "
+text tP3_d "x = xor and a "
+text tP3_e " and b "
+text tP3_f "\nret or x and c "
+text tP4_a "s = ulong 0\nfor i ulong n bound 8\nv = get a i\nif ge v "
+text tP4_b "\ns = add s v\nend\nend\nret s\nend\n"
+text tP4_c "c = ulong 0\nfor i ulong n bound 8\nv = get a i\nif eq rem v "
+text tP4_d " "
+text tP4_e "\nc = add c 1\nend\nend\nret c\nend\n"
+text tP4_f "m = ulong 0\nfor i ulong n bound 8\nv = add get a i "
+text tP4_g "\nif gt v m\nm = v\nend\nend\nret m\nend\n"
+
+fn wout s view uchar * to void
+r = write 1 s 0 len s
+end
+
+fn werr s view uchar * to void
+r = write 2 s 0 len s
+end
+
+fn u64_to_tmp v ulong to ulong
+p = ulong 32
+x = v
+while true bound 32
+p = sub p 1
+put gTmpNum p uchar add 48 rem x 10
+x = div x 10
+if eq x 0
+break
+end
+end
+n = sub 32 p
+for i ulong n bound 32
+put gTmpNum i get gTmpNum add p i
+end
+ret n
+end
+
+fn wnum fd int v ulong to void
+n = u64_to_tmp v
+r = write fd gTmpNum 0 n
+end
+
+fn parse_u64_pathA n ulong to ulong
+v = ulong 0
+for i ulong n bound 32
+c = ulong get gPathA i
+if ge c 48
+if le c 57
+v = add mul v 10 sub c 48
+else
+break
+end
+else
+break
+end
+end
+ret v
+end
+
+fn pathA_eq_txt n ulong t view uchar * to bool
+if ne n len t
+ret false
+end
+for i ulong n bound 64
+if ne get gPathA i get t i
+ret false
+end
+end
+ret true
+end
+
+fn pa_tmpdir_suf suf view uchar * to void
+p = ulong 0
+n0 = get gLens 1
+for i ulong n0 bound 2048
+put gPathA p get gTmpDir i
+p = add p 1
+end
+ns = len suf
+for i ulong ns bound 256
+if lt p 4090
+put gPathA p get suf i
+p = add p 1
+end
+end
+put gLens 5 p
+end
+
+fn pb_tmpdir_suf suf view uchar * to void
+p = ulong 0
+n0 = get gLens 1
+for i ulong n0 bound 2048
+put gPathB p get gTmpDir i
+p = add p 1
+end
+ns = len suf
+for i ulong ns bound 256
+if lt p 4090
+put gPathB p get suf i
+p = add p 1
+end
+end
+put gLens 6 p
+end
+
+fn pc_tmpdir_suf suf view uchar * to void
+p = ulong 0
+n0 = get gLens 1
+for i ulong n0 bound 2048
+put gPathC p get gTmpDir i
+p = add p 1
+end
+ns = len suf
+for i ulong ns bound 256
+if lt p 4090
+put gPathC p get suf i
+p = add p 1
+end
+end
+put gLens 7 p
+end
+
+note --- Check BOARD.md for active GPU CLAIM ---
+fn board_match_at pos ulong pat view uchar * to bool
+pl = len pat
+for j ulong pl bound 32
+if ne get gBoardBuf add pos j get pat j
+ret false
+end
+end
+ret true
+end
+
+fn check_board_released to bool
+fd = fopen gBoardPath 0 get gLens 2 0 0
+if lt fd 0
+ret true
+end
+sk = fseek int fd long -32768 2
+if lt sk 0
+sk0 = fseek int fd long 0 0
+end
+tot = ulong 0
+while lt tot 65500 bound 1024
+r = read int fd gBoardBuf tot sub 65500 tot
+if le r 0
+break
+end
+tot = add tot ulong r
+end
+z = fclose int fd
+put gBoardLen 0 tot
+last_claim = long -1
+last_rel = long -1
+i = ulong 0
+while lt add i 12 tot bound 65536
+if board_match_at i tClaimTok
+last_claim = long i
+end
+if board_match_at i tRelTok
+last_rel = long i
+end
+i = add i 1
+end
+if lt last_claim 0
+ret true
+end
+ret gt last_rel last_claim
+end
+
+note --- Subprocess (omc & execpure) ---
+fn pk_clr to void
+put gState 7 ulong 2
+put gState 8 ulong 0
+end
+
+fn pk_byte b uchar to void
+p = get gState 7
+if lt p 8180
+put gPkBuf p b
+put gState 7 add p 1
+end
+end
+
+fn pk_add_omc to void
+n = get gLens 0
+pk_byte uchar and n 255
+pk_byte uchar and shr n 8 255
+put gState 8 add get gState 8 1
+for i ulong n bound 2048
+pk_byte get gOmcPath i
+end
+end
+
+fn pk_add_pathC to void
+n = get gLens 7
+pk_byte uchar and n 255
+pk_byte uchar and shr n 8 255
+put gState 8 add get gState 8 1
+for i ulong n bound 4096
+pk_byte get gPathC i
+end
+end
+
+fn pk_fin to void
+cnt = get gState 8
+put gPkBuf 0 uchar and cnt 255
+put gPkBuf 1 uchar and shr cnt 8 255
+end
+
+fn run_child fi int fo int fe int pure bool to void
+r0 = dupfd fi 0 0
+r1 = dupfd fo 1 0
+r2 = dupfd fe 2 0
+if pure
+rx = execpure gPkBuf 0 get gState 7
+else
+rx = execprog gPkBuf 0 get gState 7
+end
+exit 127
+end
+
+fn wait_proc pid long ms ulong to long
+dl = add ulong monons mul ms 1000000
+w = long 0
+while eq w 0 bound 2000000
+w = waitpid int pid gWst 0 4 1
+if eq w 0
+if ge ulong monons dl
+rk = killpid int pid 9
+w = waitpid int pid gWst 0 4 0
+ret long 1000
+end
+rs = sleepns 500000
+end
+end
+if lt w 0
+ret long 999
+end
+sig = and ulong get gWst 0 127
+if ne sig 0
+ret long add 256 sig
+end
+ret long get gWst 1
+end
+
+fn save_harn_to_pathA to bool
+pa_tmpdir_suf tTmpSrc
+fd = fopen gPathA 0 get gLens 5 577 420
+if lt fd 0
+ret false
+end
+n = get gState 16
+off = ulong 0
+while lt off n bound 16384
+k = write int fd gHarnBuf off sub n off
+if le k 0
+z0 = fclose int fd
+ret false
+end
+off = add off ulong k
+end
+z1 = fclose int fd
+ret true
+end
+
+fn compile_and_run_harn to_slot ulong to bool
+if eq save_harn_to_pathA false
+ret false
+end
+fi = fopen gPathA 0 get gLens 5 0 0
+if lt fi 0
+ret false
+end
+pc_tmpdir_suf tTmpBin
+fo = fopen gPathC 0 get gLens 7 577 493
+if lt fo 0
+z0 = fclose int fi
+ret false
+end
+fe = fopen tNull 0 len tNull 1 0
+if lt fe 0
+z1 = fclose int fi
+z2 = fclose int fo
+ret false
+end
+pk_clr
+pk_add_omc
+pk_fin
+pid = fork
+if lt pid 0
+z3 = fclose int fi
+z4 = fclose int fo
+z5 = fclose int fe
+ret false
+end
+if eq pid 0
+run_child int fi int fo int fe false
+end
+z6 = fclose int fi
+z7 = fclose int fo
+z8 = fclose int fe
+rc = wait_proc pid 10000
+if ne rc 0
+ret false
+end
+fi2 = fopen tNull 0 len tNull 0 0
+pb_tmpdir_suf tTmpOut
+fo2 = fopen gPathB 0 get gLens 6 577 420
+fe2 = fopen tNull 0 len tNull 1 0
+if lt fi2 0
+ret false
+end
+if lt fo2 0
+z9 = fclose int fi2
+ret false
+end
+if lt fe2 0
+za = fclose int fi2
+zb = fclose int fo2
+ret false
+end
+pk_clr
+pk_add_pathC
+pk_fin
+pid2 = fork
+if lt pid2 0
+zc = fclose int fi2
+zd = fclose int fo2
+ze = fclose int fe2
+ret false
+end
+if eq pid2 0
+run_child int fi2 int fo2 int fe2 true
+end
+zf = fclose int fi2
+zg = fclose int fo2
+zh = fclose int fe2
+rr = wait_proc pid2 5000
+if ne rr 0
+ret false
+end
+fr = fopen gPathB 0 get gLens 6 0 0
+if lt fr 0
+ret false
+end
+tot = ulong 0
+while lt tot 8100 bound 256
+r = long 0
+if eq to_slot 1
+r = read int fr gOut1Buf tot sub 8100 tot
+else
+r = read int fr gOut2Buf tot sub 8100 tot
+end
+if le r 0
+break
+end
+tot = add tot ulong r
+end
+zi = fclose int fr
+if eq to_slot 1
+put gState 11 tot
+else
+put gState 12 tot
+end
+ret gt tot 0
+end
+
+note --- Build test harness around gCandBuf or gBodyBuf ---
+fn harn_clr to void
+put gState 16 ulong 0
+end
+
+fn harn_txt t view uchar * to void
+p = get gState 16
+n = len t
+for i ulong n bound 4096
+if lt p 16300
+put gHarnBuf p get t i
+p = add p 1
+end
+end
+put gState 16 p
+end
+
+fn harn_add_sig shape ulong to void
+if eq shape 1
+harn_txt tSig1
+end
+if eq shape 2
+harn_txt tSig2
+end
+if eq shape 3
+harn_txt tSig3
+end
+if eq shape 4
+harn_txt tSig4
+end
+if eq shape 6
+harn_txt tSig6
+end
+end
+
+fn harn_add_main shape ulong to void
+if eq shape 1
+harn_txt tHarnM1
+end
+if eq shape 2
+harn_txt tHarnM2
+end
+if eq shape 3
+harn_txt tHarnM3
+end
+if eq shape 4
+harn_txt tHarnM4
+end
+if eq shape 6
+harn_txt tHarnM6
+end
+end
+
+fn harn_add_cand to void
+p = get gState 16
+n = get gState 15
+for i ulong n bound 4096
+if lt p 16300
+put gHarnBuf p get gCandBuf i
+p = add p 1
+end
+end
+put gState 16 p
+end
+
+fn harn_add_body to void
+p = get gState 16
+n = get gState 14
+for i ulong n bound 4096
+if lt p 16300
+put gHarnBuf p get gBodyBuf i
+p = add p 1
+end
+end
+put gState 16 p
+end
+
+fn eval_cand shape ulong to bool
+harn_clr
+harn_txt tHarnPfx
+harn_add_sig shape
+harn_txt tNl
+harn_add_cand
+harn_add_main shape
+ret compile_and_run_harn 1
+end
+
+fn eval_reimpl shape ulong to bool
+harn_clr
+harn_txt tHarnPfx
+harn_add_sig shape
+harn_txt tNl
+harn_add_body
+harn_add_main shape
+ret compile_and_run_harn 2
+end
+
+fn out1_is_nonconstant to bool
+ol = get gState 11
+if lt ol 3
+ret false
+end
+fe = ulong 0
+while lt fe ol bound 64
+if eq get gOut1Buf fe 32
+break
+end
+fe = add fe 1
+end
+pos = add fe 1
+while lt pos ol bound 128
+ne_p = pos
+while lt ne_p ol bound 64
+if eq get gOut1Buf ne_p 32
+break
+end
+ne_p = add ne_p 1
+end
+tl = sub ne_p pos
+if gt tl 0
+if ne tl fe
+ret true
+end
+for j ulong tl bound 32
+if ne get gOut1Buf add pos j get gOut1Buf j
+ret true
+end
+end
+end
+pos = add ne_p 1
+end
+ret false
+end
+
+fn outputs_agree to bool
+l1 = get gState 11
+l2 = get gState 12
+if eq l1 0
+ret false
+end
+if ne l1 l2
+ret false
+end
+for i ulong l1 bound 8192
+if ne get gOut1Buf i get gOut2Buf i
+ret false
+end
+end
+ret true
+end
+
+fn hash_out1 to ulong
+l1 = get gState 11
+h = ulong 14695981039346656037
+for i ulong l1 bound 8192
+h = xor h ulong get gOut1Buf i
+h = mul h ulong 1099511628211
+end
+ret h
+end
+
+fn seen_vec_add h ulong to bool
+n = get gSeenCnt 0
+for i ulong n bound 4096
+if eq get gSeenVec i h
+ret true
+end
+end
+if lt n 4096
+put gSeenVec n h
+put gSeenCnt 0 add n 1
+end
+ret false
+end
+
+note --- Program-first candidate generator (4 shapes, rich families) ---
+fn cand_clr to void
+put gState 15 ulong 0
+end
+
+fn cand_txt t view uchar * to void
+p = get gState 15
+n = len t
+for i ulong n bound 512
+if lt p 4080
+put gCandBuf p get t i
+p = add p 1
+end
+end
+put gState 15 p
+end
+
+fn cand_num v ulong to void
+n = u64_to_tmp v
+p = get gState 15
+for i ulong n bound 32
+if lt p 4080
+put gCandBuf p get gTmpNum i
+p = add p 1
+end
+end
+put gState 15 p
+end
+
+fn gen_candidate idx ulong to ulong
+cand_clr
+fam = rem idx 16
+k = div idx 16
+if eq fam 0
+m = add 2 rem k 7
+b = add 1 rem mul k 3 19
+md = add 11 mul rem k 13 7
+cand_txt tP1_a
+cand_num m
+cand_txt tP1_b
+cand_num b
+cand_txt tP1_c
+cand_num md
+cand_txt tP1_d
+ret ulong 1
+end
+if eq fam 1
+sh = add 1 rem k 7
+msk = add 15 mul rem k 9 16
+cand_txt tP1_e
+cand_num sh
+cand_txt tP1_f
+cand_num msk
+cand_txt tP1_d
+ret ulong 1
+end
+if eq fam 2
+thr = add 5 mul rem k 17 9
+d1 = add 1 rem k 5
+d2 = add 2 rem mul k 3 11
+cand_txt tP1_g
+cand_num thr
+cand_txt tP1_h
+cand_num d1
+cand_txt tP1_i
+cand_num d2
+cand_txt tP1_d
+ret ulong 1
+end
+if eq fam 3
+m1 = add 1 rem k 5
+m2 = add 1 rem add k 2 6
+cap = add 40 mul rem k 19 25
+cand_txt tP2_a
+cand_num m1
+cand_txt tP2_b
+cand_num m2
+cand_txt tP2_c
+cand_num cap
+cand_txt tP2_d
+cand_num cap
+cand_txt tP2_e
+ret ulong 2
+end
+if eq fam 4
+w1 = add 2 rem k 6
+w2 = add 2 rem add k 1 6
+m1 = sub shl ulong 1 w1 1
+m2 = sub shl ulong 1 w2 1
+cand_txt tP2_f
+cand_num m1
+cand_txt tP2_g
+cand_num m2
+cand_txt tP1_b
+cand_num w1
+cand_txt tP1_d
+ret ulong 2
+end
+if eq fam 5
+bias = add 1 mul rem k 23 3
+cand_txt tP2_h
+cand_num bias
+cand_txt tP1_d
+ret ulong 2
+end
+if eq fam 6
+b1 = add 1 rem k 11
+b2 = add 2 rem mul k 5 13
+cand_txt tP3_a
+cand_num b1
+cand_txt tP3_b
+cand_num b2
+cand_txt tP1_d
+ret ulong 3
+end
+if eq fam 7
+bias = add 1 mul rem k 17 4
+cand_txt tP3_c
+cand_num bias
+cand_txt tP1_d
+ret ulong 3
+end
+if eq fam 8
+thr = add 2 rem k 11
+cand_txt tP4_a
+cand_num thr
+cand_txt tP4_b
+ret ulong 4
+end
+if eq fam 9
+dv = add 2 rem k 6
+rm = rem div k 6 dv
+cand_txt tP4_c
+cand_num dv
+cand_txt tP4_d
+cand_num rm
+cand_txt tP4_e
+ret ulong 4
+end
+if eq fam 10
+bias = add 1 mul rem k 19 3
+cand_txt tP4_f
+cand_num bias
+cand_txt tP4_g
+ret ulong 4
+end
+if eq fam 11
+m1 = add 7 mul rem k 15 4
+m2 = add 15 mul rem add k 2 11 8
+m3 = add 31 mul rem add k 5 9 16
+cand_txt tP3_d
+cand_num m1
+cand_txt tP3_e
+cand_num m2
+cand_txt tP3_f
+cand_num m3
+cand_txt tP1_d
+ret ulong 3
+end
+if eq fam 12
+thr = add 10 mul rem k 15 12
+cand_txt tP6_a
+cand_num thr
+cand_txt tP6_b
+ret ulong 6
+end
+if eq fam 13
+bias = add 1 mul rem k 23 5
+cand_txt tP6_c
+cand_num bias
+cand_txt tP1_d
+ret ulong 6
+end
+if eq fam 14
+thr = add 3 rem k 14
+cand_txt tP4_h
+cand_num thr
+cand_txt tP4_i
+ret ulong 4
+end
+k1 = rem k 8
+bias = add 1 mul rem div k 8 15 3
+cand_txt tP4_j
+cand_num k1
+cand_txt tP4_k
+cand_num bias
+cand_txt tP1_d
+ret ulong 4
+end
+
+note --- HTTP/1.1 client to 127.0.0.1:18090 ---
+fn json_clr to void
+put gJsonLen 0 ulong 0
+end
+
+fn json_ch c uchar to void
+p = get gJsonLen 0
+if lt p 8180
+put gJsonBuf p c
+put gJsonLen 0 add p 1
+end
+end
+
+fn json_txt t view uchar * to void
+n = len t
+for i ulong n bound 1024
+json_ch get t i
+end
+end
+
+fn json_esc_byte b uchar to void
+if eq b 10
+json_ch uchar 92
+json_ch uchar 110
+else
+if eq b 13
+json_ch uchar 92
+json_ch uchar 114
+else
+if eq b 34
+json_ch uchar 92
+json_ch uchar 34
+else
+if eq b 92
+json_ch uchar 92
+json_ch uchar 92
+else
+if ge b 32
+json_ch b
+end
+end
+end
+end
+end
+end
+
+fn json_esc_txt t view uchar * to void
+n = len t
+for i ulong n bound 512
+json_esc_byte get t i
+end
+end
+
+fn req_clr to void
+put gState 9 ulong 0
+end
+
+fn req_ch c uchar to void
+p = get gState 9
+if lt p 16380
+put gReqBuf p c
+put gState 9 add p 1
+end
+end
+
+fn req_txt t view uchar * to void
+n = len t
+for i ulong n bound 1024
+req_ch get t i
+end
+end
+
+fn req_num v ulong to void
+n = u64_to_tmp v
+for i ulong n bound 32
+req_ch get gTmpNum i
+end
+end
+
+fn req_crlf to void
+req_ch uchar 13
+req_ch uchar 10
+end
+
+fn http_post_qwen to bool
+req_clr
+req_txt tHttpLine1
+req_crlf
+req_txt tHttpHost
+req_crlf
+req_txt tHttpCt
+req_crlf
+req_txt tHttpConn
+req_crlf
+req_txt tHttpCl
+jlen = get gJsonLen 0
+req_num jlen
+req_crlf
+req_crlf
+for i ulong jlen bound 8192
+req_ch get gJsonBuf i
+end
+sa = new uchar 16 0
+fd = socknew 2 1 0
+if lt fd 0
+ret false
+end
+put sa 0 uchar 2
+put sa 1 uchar 0
+put sa 2 uchar 70
+put sa 3 uchar 170
+note port 18090 = 70*256 + 170
+put sa 4 uchar 127
+put sa 5 uchar 0
+put sa 6 uchar 0
+put sa 7 uchar 1
+rc = connect int fd sa 0 16
+if lt rc 0
+z0 = fclose int fd
+ret false
+end
+rlen = get gState 9
+off = ulong 0
+while lt off rlen bound 1024
+k = write int fd gReqBuf off sub rlen off
+if le k 0
+z1 = fclose int fd
+ret false
+end
+off = add off ulong k
+end
+tot = ulong 0
+while lt tot 32700 bound 2048
+remc = sub 32700 tot
+if gt remc 4096
+remc = ulong 4096
+end
+rr = read int fd gRespBuf tot remc
+if le rr 0
+break
+end
+tot = add tot ulong rr
+end
+z2 = fclose int fd
+put gState 10 tot
+ret gt tot 32
+end
+
+fn find_content_start to long
+rlen = get gState 10
+kl = len tContentKey
+if lt rlen kl
+ret long -1
+end
+last = add sub rlen kl 1
+i = ulong 0
+while lt i last bound 32768
+ok = true
+for j ulong kl bound 32
+if ne get gRespBuf add i j get tContentKey j
+ok = false
+break
+end
+end
+if ok
+ret long add i kl
+end
+i = add i 1
+end
+ret long -1
+end
+
+fn extract_note_from_resp to bool
+st = find_content_start
+if lt st 0
+ret false
+end
+rlen = get gState 10
+pos = ulong st
+outp = ulong 0
+while lt pos rlen bound 1024
+c = get gRespBuf pos
+if eq c 34
+break
+end
+if eq c 92
+pos = add pos 1
+if lt pos rlen
+nx = get gRespBuf pos
+if eq nx 110
+break
+end
+if eq nx 114
+break
+end
+if lt outp 400
+put gNoteBuf outp nx
+outp = add outp 1
+end
+end
+else
+if ge c 32
+if lt outp 400
+put gNoteBuf outp c
+outp = add outp 1
+end
+end
+end
+pos = add pos 1
+end
+put gState 13 outp
+ret ge outp 8
+end
+
+fn clean_extracted_body to void
+bl = get gState 14
+if lt bl 4
+ret
+end
+note Strip leading markdown fence or fn header lines and trailing markdown fence lines
+pos = ulong 0
+dst = ulong 0
+while lt pos bl bound 256
+ls = pos
+while lt pos bl bound 512
+if eq get gBodyBuf pos 10
+break
+end
+pos = add pos 1
+end
+ll = sub pos ls
+skip = false
+if ge ll 3
+if eq get gBodyBuf ls 96
+skip = true
+end
+if eq get gBodyBuf ls 102
+if eq get gBodyBuf add ls 1 110
+if eq get gBodyBuf add ls 2 32
+skip = true
+end
+end
+end
+if eq get gBodyBuf ls 111
+if eq get gBodyBuf add ls 1 109
+if eq get gBodyBuf add ls 2 50
+skip = true
+end
+end
+end
+end
+if eq skip false
+if gt ll 0
+for j ulong ll bound 512
+put gBodyBuf dst get gBodyBuf add ls j
+dst = add dst 1
+end
+put gBodyBuf dst uchar 10
+dst = add dst 1
+end
+end
+if lt pos bl
+pos = add pos 1
+end
+end
+put gState 14 dst
+end
+
+fn extract_body_from_resp to bool
+st = find_content_start
+if lt st 0
+ret false
+end
+rlen = get gState 10
+pos = ulong st
+outp = ulong 0
+while lt pos rlen bound 4096
+c = get gRespBuf pos
+if eq c 34
+break
+end
+if eq c 92
+pos = add pos 1
+if lt pos rlen
+nx = get gRespBuf pos
+if eq nx 110
+if lt outp 4000
+put gBodyBuf outp uchar 10
+outp = add outp 1
+end
+else
+if eq nx 116
+if lt outp 4000
+put gBodyBuf outp uchar 9
+outp = add outp 1
+end
+else
+if eq nx 114
+note skip CR
+else
+if lt outp 4000
+put gBodyBuf outp nx
+outp = add outp 1
+end
+end
+end
+end
+end
+else
+if lt outp 4000
+put gBodyBuf outp c
+outp = add outp 1
+end
+end
+pos = add pos 1
+end
+if gt outp 0
+if ne get gBodyBuf sub outp 1 10
+if lt outp 4000
+put gBodyBuf outp uchar 10
+outp = add outp 1
+end
+end
+end
+put gState 14 outp
+clean_extracted_body
+ret ge get gState 14 6
+end
+
+fn qwen_write_note shape ulong to bool
+json_clr
+json_txt tJsonPre1
+json_esc_txt tFnSolve
+if eq shape 1
+json_esc_txt tSig1
+end
+if eq shape 2
+json_esc_txt tSig2
+end
+if eq shape 3
+json_esc_txt tSig3
+end
+if eq shape 4
+json_esc_txt tSig4
+end
+if eq shape 6
+json_esc_txt tSig6
+end
+json_esc_byte uchar 10
+cl = get gState 15
+for i ulong cl bound 4096
+json_esc_byte get gCandBuf i
+end
+json_txt tJsonSuf
+if eq http_post_qwen false
+ret false
+end
+ret extract_note_from_resp
+end
+
+fn qwen_reimplement shape ulong to bool
+json_clr
+json_txt tJsonPre2
+json_esc_txt tNotePfx
+nl = get gState 13
+for i ulong nl bound 512
+json_esc_byte get gNoteBuf i
+end
+json_esc_byte uchar 10
+json_esc_txt tFnSolve
+if eq shape 1
+json_esc_txt tSig1
+end
+if eq shape 2
+json_esc_txt tSig2
+end
+if eq shape 3
+json_esc_txt tSig3
+end
+if eq shape 4
+json_esc_txt tSig4
+end
+if eq shape 6
+json_esc_txt tSig6
+end
+json_esc_byte uchar 10
+json_txt tJsonSuf
+if eq http_post_qwen false
+ret false
+end
+ret extract_body_from_resp
+end
+
+fn emit_verified_pair shape ulong is_val bool to void
+fd = get gFds 0
+if is_val
+fd = get gFds 1
+end
+w0 = write fd tNotePfx 0 len tNotePfx
+w1 = write fd gNoteBuf 0 get gState 13
+w2 = write fd tNl 0 1
+w3 = write fd tFnSolve 0 len tFnSolve
+if eq shape 1
+w4 = write fd tSig1 0 len tSig1
+end
+if eq shape 2
+w4 = write fd tSig2 0 len tSig2
+end
+if eq shape 3
+w4 = write fd tSig3 0 len tSig3
+end
+if eq shape 4
+w4 = write fd tSig4 0 len tSig4
+end
+if eq shape 6
+w4 = write fd tSig6 0 len tSig6
+end
+w5 = write fd tNl 0 1
+w6 = write fd gCandBuf 0 get gState 15
+w7 = write fd gZeroByte 0 1
+if is_val
+put gState 2 add get gState 2 1
+else
+put gState 1 add get gState 1 1
+end
+end
+
+fn note_clr to void
+put gState 13 ulong 0
+end
+
+fn note_txt t view uchar * to void
+p = get gState 13
+n = len t
+for i ulong n bound 256
+if lt p 480
+put gNoteBuf p get t i
+p = add p 1
+end
+end
+put gState 13 p
+end
+
+fn note_num v ulong to void
+n = u64_to_tmp v
+p = get gState 13
+for i ulong n bound 32
+if lt p 480
+put gNoteBuf p get gTmpNum i
+p = add p 1
+end
+end
+put gState 13 p
+end
+
+fn gen_candidate_with_note idx ulong to ulong
+cand_clr
+note_clr
+fam = rem idx 16
+k = div idx 16
+if eq fam 0
+m = add 2 rem k 7
+b = add 1 rem mul k 3 19
+md = add 11 mul rem k 13 7
+cand_txt tP1_a
+cand_num m
+cand_txt tP1_b
+cand_num b
+cand_txt tP1_c
+cand_num md
+cand_txt tP1_d
+note_txt tES0a
+note_num m
+note_txt tES0b
+note_num b
+note_txt tES0c
+note_num md
+ret ulong 1
+end
+if eq fam 1
+sh = add 1 rem k 7
+msk = add 15 mul rem k 9 16
+cand_txt tP1_e
+cand_num sh
+cand_txt tP1_f
+cand_num msk
+cand_txt tP1_d
+note_txt tES1a
+note_num sh
+note_txt tES1b
+note_num msk
+ret ulong 1
+end
+if eq fam 2
+thr = add 5 mul rem k 17 9
+d1 = add 1 rem k 5
+d2 = add 2 rem mul k 3 11
+cand_txt tP1_g
+cand_num thr
+cand_txt tP1_h
+cand_num d1
+cand_txt tP1_i
+cand_num d2
+cand_txt tP1_d
+note_txt tES2a
+note_num thr
+note_txt tES2b
+note_num d1
+note_txt tES2c
+note_num d2
+ret ulong 1
+end
+if eq fam 3
+m1 = add 1 rem k 5
+m2 = add 1 rem add k 2 6
+cap = add 40 mul rem k 19 25
+cand_txt tP2_a
+cand_num m1
+cand_txt tP2_b
+cand_num m2
+cand_txt tP2_c
+cand_num cap
+cand_txt tP2_d
+cand_num cap
+cand_txt tP2_e
+note_txt tES3a
+note_num m1
+note_txt tES3b
+note_num m2
+note_txt tES3c
+note_num cap
+ret ulong 2
+end
+if eq fam 4
+w1 = add 2 rem k 6
+w2 = add 2 rem add k 1 6
+m1 = sub shl ulong 1 w1 1
+m2 = sub shl ulong 1 w2 1
+cand_txt tP2_f
+cand_num m1
+cand_txt tP2_g
+cand_num m2
+cand_txt tP1_b
+cand_num w1
+cand_txt tP1_d
+note_txt tES4a
+note_num w1
+note_txt tES4b
+note_num w2
+note_txt tES4c
+note_num w1
+ret ulong 2
+end
+if eq fam 5
+bias = add 1 mul rem k 23 3
+cand_txt tP2_h
+cand_num bias
+cand_txt tP1_d
+note_txt tES5a
+note_num bias
+note_txt tES5b
+ret ulong 2
+end
+if eq fam 6
+b1 = add 1 rem k 11
+b2 = add 2 rem mul k 5 13
+cand_txt tP3_a
+cand_num b1
+cand_txt tP3_b
+cand_num b2
+cand_txt tP1_d
+note_txt tES6a
+note_num b1
+note_txt tES6b
+note_num b2
+ret ulong 3
+end
+if eq fam 7
+bias = add 1 mul rem k 17 4
+cand_txt tP3_c
+cand_num bias
+cand_txt tP1_d
+note_txt tES7a
+note_num bias
+ret ulong 3
+end
+if eq fam 8
+thr = add 2 rem k 11
+cand_txt tP4_a
+cand_num thr
+cand_txt tP4_b
+note_txt tES8a
+note_num thr
+ret ulong 4
+end
+if eq fam 9
+dv = add 2 rem k 6
+rm = rem div k 6 dv
+cand_txt tP4_c
+cand_num dv
+cand_txt tP4_d
+cand_num rm
+cand_txt tP4_e
+note_txt tES9a
+note_num dv
+note_txt tES9b
+note_num rm
+ret ulong 4
+end
+if eq fam 10
+bias = add 1 mul rem k 19 3
+cand_txt tP4_f
+cand_num bias
+cand_txt tP4_g
+note_txt tES10a
+note_num bias
+note_txt tES10b
+ret ulong 4
+end
+if eq fam 11
+m1 = add 7 mul rem k 15 4
+m2 = add 15 mul rem add k 2 11 8
+m3 = add 31 mul rem add k 5 9 16
+cand_txt tP3_d
+cand_num m1
+cand_txt tP3_e
+cand_num m2
+cand_txt tP3_f
+cand_num m3
+cand_txt tP1_d
+note_txt tES11a
+note_num m1
+note_txt tES11b
+note_num m2
+note_txt tES11c
+note_num m3
+note_txt tES11d
+ret ulong 3
+end
+if eq fam 12
+thr = add 10 mul rem k 15 12
+cand_txt tP6_a
+cand_num thr
+cand_txt tP6_b
+note_txt tES12a
+note_num thr
+ret ulong 6
+end
+if eq fam 13
+bias = add 1 mul rem k 23 5
+cand_txt tP6_c
+cand_num bias
+cand_txt tP1_d
+note_txt tES13a
+note_num bias
+ret ulong 6
+end
+if eq fam 14
+thr = add 3 rem k 14
+cand_txt tP4_h
+cand_num thr
+cand_txt tP4_i
+note_txt tES14a
+note_num thr
+note_txt tES14b
+ret ulong 4
+end
+k1 = rem k 8
+bias = add 1 mul rem div k 8 15 3
+cand_txt tP4_j
+cand_num k1
+cand_txt tP4_k
+cand_num bias
+cand_txt tP1_d
+note_txt tES15a
+note_num k1
+note_txt tES15b
+note_num bias
+ret ulong 4
+end
+
+fn run_emit_synth tgt ulong to int
+fd_tr = fopen gOutTrain 0 get gLens 3 577 420
+fd_va = fopen gOutVal 0 get gLens 4 577 420
+if lt fd_tr 0
+ret 11
+end
+if lt fd_va 0
+ret 11
+end
+put gFds 0 int fd_tr
+put gFds 1 int fd_va
+idx = ulong 17
+max_i = mul tgt 3
+while lt add get gState 1 get gState 2 tgt bound 8192
+if ge idx max_i
+break
+end
+sh = gen_candidate_with_note idx
+idx = add idx 1
+if eval_cand sh
+if out1_is_nonconstant
+vh = hash_out1
+if eq seen_vec_add vh false
+totk = add get gState 1 get gState 2
+is_v = eq rem totk 20 0
+emit_verified_pair sh is_v
+else
+put gState 4 add get gState 4 1
+end
+else
+put gState 4 add get gState 4 1
+end
+else
+put gState 5 add get gState 5 1
+end
+end
+z0 = fclose int fd_tr
+z1 = fclose int fd_va
+wout tEmitOk
+wnum 1 get gState 1
+wout tEmitVal
+wnum 1 get gState 2
+wout tEmitRej
+wnum 1 add get gState 4 get gState 5
+wout tNl
+ret 0
+end
+
+fn run_selftest_disagree to int
+cand_clr
+cand_txt tDisProgA
+if eq eval_cand 2 false
+werr tDisFail
+ret 1
+end
+for i ulong len tDisProgB bound 64
+put gBodyBuf i get tDisProgB i
+end
+put gState 14 len tDisProgB
+if eq eval_reimpl 2 false
+werr tDisFail
+ret 1
+end
+if outputs_agree
+werr tDisFail
+ret 1
+end
+wout tDisPass
+ret 0
+end
+
+fn main to int
+put gZeroByte 0 uchar 0
+ac = argcnt
+if ge ac 4
+r1 = argread 1 gPathA 0 4090
+if gt r1 0
+if pathA_eq_txt ulong r1 tSelfDis
+ro = argread 2 gOmcPath 0 2040
+rt = argread 3 gTmpDir 0 2040
+if lt ro 1
+ret 2
+end
+if lt rt 1
+ret 2
+end
+put gLens 0 ulong ro
+put gLens 1 ulong rt
+ret run_selftest_disagree
+end
+if pathA_eq_txt ulong r1 tEmitSyn
+if lt ac 7
+werr tUsage
+ret 2
+end
+ro = argread 2 gOmcPath 0 2040
+rt = argread 3 gTmpDir 0 2040
+r3 = argread 4 gOutTrain 0 2040
+r4 = argread 5 gOutVal 0 2040
+r5 = argread 6 gPathA 0 64
+if lt ro 1
+ret 2
+end
+if lt rt 1
+ret 2
+end
+if lt r3 1
+ret 2
+end
+if lt r4 1
+ret 2
+end
+if lt r5 1
+ret 2
+end
+put gLens 0 ulong ro
+put gLens 1 ulong rt
+put gLens 3 ulong r3
+put gLens 4 ulong r4
+ret run_emit_synth parse_u64_pathA ulong r5
+end
+end
+end
+if lt ac 8
+werr tUsage
+ret 2
+end
+r0 = argread 1 gOmcPath 0 2040
+r1 = argread 2 gTmpDir 0 2040
+r2 = argread 3 gBoardPath 0 2040
+r3 = argread 4 gOutTrain 0 2040
+r4 = argread 5 gOutVal 0 2040
+r5 = argread 6 gPathA 0 64
+r6 = argread 7 gPathB 0 64
+if lt r0 1
+ret 2
+end
+if lt r1 1
+ret 2
+end
+if lt r2 1
+ret 2
+end
+if lt r3 1
+ret 2
+end
+if lt r4 1
+ret 2
+end
+if lt r5 1
+ret 2
+end
+if lt r6 1
+ret 2
+end
+put gLens 0 ulong r0
+put gLens 1 ulong r1
+put gLens 2 ulong r2
+put gLens 3 ulong r3
+put gLens 4 ulong r4
+put gState 0 parse_u64_pathA ulong r5
+for i ulong ulong r6 bound 32
+put gPathA i get gPathB i
+end
+put gState 17 parse_u64_pathA ulong r6
+if eq check_board_released false
+werr tBoardBusy
+ret 30
+end
+fd_tr = fopen gOutTrain 0 get gLens 3 577 420
+fd_va = fopen gOutVal 0 get gLens 4 577 420
+if lt fd_tr 0
+ret 11
+end
+if lt fd_va 0
+ret 11
+end
+put gFds 0 int fd_tr
+put gFds 1 int fd_va
+tgt = get gState 0
+idx = get gState 17
+attempts = ulong 0
+max_att = mul tgt 6
+while lt add get gState 1 get gState 2 tgt bound 8192
+if ge attempts max_att
+break
+end
+attempts = add attempts 1
+if eq rem attempts 16 0
+if eq check_board_released false
+werr tBoardBusy
+break
+end
+end
+sh = gen_candidate idx
+idx = add idx 1
+if eval_cand sh
+if out1_is_nonconstant
+vh = hash_out1
+if eq seen_vec_add vh false
+if qwen_write_note sh
+if qwen_reimplement sh
+if eval_reimpl sh
+if outputs_agree
+totk = add get gState 1 get gState 2
+is_v = eq rem totk 20 0
+emit_verified_pair sh is_v
+else
+put gState 3 add get gState 3 1
+end
+else
+put gState 5 add get gState 5 1
+end
+else
+put gState 6 add get gState 6 1
+end
+else
+put gState 6 add get gState 6 1
+end
+end
+else
+put gState 4 add get gState 4 1
+end
+else
+put gState 5 add get gState 5 1
+end
+end
+z0 = fclose int fd_tr
+z1 = fclose int fd_va
+wout tMsgOk
+wnum 1 get gState 1
+wout tMsgVal
+wnum 1 get gState 2
+wout tMsgDis
+wnum 1 get gState 3
+wout tMsgCmp
+wnum 1 get gState 5
+wout tMsgQwn
+wnum 1 get gState 6
+wout tNl
+ret 0
+end
