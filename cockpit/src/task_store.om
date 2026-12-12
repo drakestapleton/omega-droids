@@ -27,6 +27,20 @@ global ts_wire_len ulong 32
 global ts_reply uchar 6144
 global ts_reply_len ulong 32
 
+global ts_file uchar 8192
+global ts_file_len ulong 32
+global ts_undo_sha uchar 1024
+global ts_undo_sha_len ulong 32
+global ts_omc_err uchar 5120
+global ts_omc_err_len ulong 32
+global ts_insp_out uchar 5120
+global ts_insp_out_len ulong 32
+global ts_omc_rc ulong 32
+global ts_insp_rc ulong 32
+global ts_has_patch ulong 32
+global ts_applied ulong 32
+global ts_auto ulong 32
+
 global ts_log uchar 65536
 global ts_log_len ulong 1
 global ts_rec uchar 1024
@@ -34,14 +48,21 @@ global ts_rec_len ulong 1
 global ts_f_off ulong 16
 global ts_f_len ulong 16
 
+text ts_st_pfx "/tmp/omc_st_"
+text ts_st_s0 ".before.om"
+text ts_st_s1 ".after.om"
+text ts_st_s2 ".bak.om"
+text ts_st_s3 ".cand.om"
+text ts_st_s4 ".bin"
+
 text ts_magic "OMDS01\n"
-text ts_seed_1 "T|1|0|6|1|0|1|6|Repair-500 & Synth-300 Droid Training Complete (GB10 VFIO)|Repair-500 282/500 pass@8 (56.4%, 8.4x); bench165 24/165 (+1); Synth-300 10/300|T-002 ocb2:412 repair.sp2:66cad6c9 synth.sp2:8c98c7e4|25/25 FULL_WORKLOAD_GPU_PASS (NVIDIA_MODS=0 XID_DELTA=0). Repair cascade 29/60 (48.3%, 28/29 auto); Synth cascade 1/50 (2.0% honest OOD).\n"
+text ts_seed_1 "T|1|0|6|1|0|1|6|Wave 2 Repair-500 & Synth-300 Droid Training Complete (GB10 VFIO)|Repair-500 377/500 pass@8 (75.4%); Synth-300 157/300 pass@8 (52.3%)|T-002 ocb2:412 repair.sp2:f92a3626 synth.sp2:18144315|28/28 Wave 2 FULL_WORKLOAD_GPU_PASS (NVIDIA_MODS=0 XID_DELTA=0). Repair cascade 38/60 (63.3%, 100% auto); Synth cascade 28/50 (56.0%, 89.3% auto).\n"
 text ts_seed_2 "T|2|0|6|1|1|1|6|Fix omega-fleet llm_client.om qwen4-35b-a3b-nvfp4 alignment|Ready for review — 0 omega-inspector hazards (CLEAN)|T-002 ocb2:509 omkp:v2 droid/qwen4-align|Patched qwen3.6-35b-a3b -> qwen4-35b-a3b-nvfp4; FLEET-GATE PASS and omega-fleet.service active\n"
 text ts_seed_3 "T|3|0|6|0|2|0|6|Verify Lean 4.36.0 OmkpV2StarkEdge & MrMoeDroidCascade Proofs|Ready for review — 69/69 theorems, 0 sorry, 15 neg controls|T-002 tier0:lean4 0-tok|Kernel-verified with standard axioms only; all broken-model controls refuted\n"
 text ts_seed_4 "T|4|1|1|2|3|3|1|Preview Interactive Omega Studio Constellation Card|Queued — click to project zero-network sandboxed preview|T-002 qwen4:b8 outer-en|Sandboxed zero-network HTML preview ready for interactive stage projection\n"
 text ts_seed_5 "T|5|3|6|0|2|0|6|OMCG01 & OMBTJ01 Safety Gate Audit on omega-droids/cockpit|Resolved — 5/5 forbidden writes blocked (HTTP 403)|T-002 tier0:omcg01 0-tok|Verified path traversal 403, malformed JSON 400, OMCG01 403, and OMBTJ01 undo\n"
 text ts_seed_6 "T|6|2|1|0|0|0|1|Scheduled 4h Spark GB10 + Pi 5 + MacBook Telepathy Health Patrol|Scheduled — cron 0 */4 * * * (0 LLM tokens)|T-002 tier0:patrol 0x88B5|Monitors :18090 router, :18500 fleetd, :18098 CPU droid, and Pi 5 :9490 STARK edge\n"
-text ts_seed_7 "T|7|0|6|3|0|1|6|Synth-300 OOD & bench165 Specialist Gate (synth.sp2)|bench165 24/165 (+1 base); Synth-300 10/300 pass@8 (3.3% OOD)|T-002 qwen4:b8 synth.sp2:8c98c7e4|synth_promoted.ck beats champ_r17 on bench165 (24 vs 23); Synth-300 OOD 1/50 cascade escalates to Qwen4 checked by omc/inspector.\n"
+text ts_seed_7 "T|7|0|6|1|0|1|6|Wave 2 Synth-300 OOD & bench165 Specialist Gate (synth.sp2)|Synth-300 157/300 pass@8 (52.3%, 15.7x); bench165 22/165 (13.3%)|T-002 ocb2:418 synth.sp2:18144315|4/5 OOD families >= 50% (bytescan 75%, statemach 56.7%, satarith 50%, tbllookup 50%); Synth cascade 28/50 (56.0%, 25/28 autonomous).\n"
 
 text ts_stage_names "Queued|Omegese Dispatched|Droid Working|Built omc|Verified|Ready for review"
 text ts_attr_names "Tier-0|Droid|Qwen4|Qwen4 · checked by droids"
@@ -55,6 +76,67 @@ fn ts_copy_store_path to ulong
     put g_path i (get g_store_path i)
   end
   ret n
+end
+
+fn ts_store_tag to ulong
+  n = get g_store_len ulong 0
+  h = ulong 2166136261
+  for i ulong n bound 512
+    h = xor h (ulong get g_store_path i)
+    h = and (mul h ulong 16777619) ulong 4294967295
+  end
+  ret h
+end
+
+fn ts_path_append_u64 pos ulong v ulong to ulong
+  idx = ulong 24
+  x = v
+  while true bound 24
+    idx = sub idx ulong 1
+    put g_tmp idx (uchar add ulong 48 (rem x ulong 10))
+    x = div x ulong 10
+    if eq x ulong 0
+      break
+    end
+  end
+  p = pos
+  while lt idx ulong 24 bound 24
+    put g_path p (get g_tmp idx)
+    p = add p ulong 1
+    idx = add idx ulong 1
+  end
+  ret p
+end
+
+fn ts_path_append_str pos ulong s view uchar * to ulong
+  n = len s
+  p = pos
+  for i ulong n bound 64
+    put g_path p (get s i)
+    p = add p ulong 1
+  end
+  ret p
+end
+
+fn ts_stage_path id ulong kind ulong to ulong
+  p = ts_path_append_str ulong 0 ts_st_pfx
+  p = ts_path_append_u64 p ts_store_tag
+  put g_path p uchar 95
+  p = add p ulong 1
+  p = ts_path_append_u64 p id
+  if eq kind ulong 0
+    ret ts_path_append_str p ts_st_s0
+  end
+  if eq kind ulong 1
+    ret ts_path_append_str p ts_st_s1
+  end
+  if eq kind ulong 2
+    ret ts_path_append_str p ts_st_s2
+  end
+  if eq kind ulong 3
+    ret ts_path_append_str p ts_st_s3
+  end
+  ret ts_path_append_str p ts_st_s4
 end
 
 fn ts_rec_reset to void
@@ -244,6 +326,70 @@ fn ts_copy_field_to_reply idx ulong fidx ulong to void
   put ts_reply_len idx n
 end
 
+fn ts_copy_field_to_file idx ulong fidx ulong to void
+  off = get ts_f_off fidx
+  n = get ts_f_len fidx
+  if gt n ulong 250
+    n = ulong 250
+  end
+  base = mul idx ulong 256
+  for i ulong n bound 256
+    put ts_file (add base i) (get ts_log (add off i))
+  end
+  put ts_file_len idx n
+end
+
+fn ts_copy_field_to_sha idx ulong fidx ulong to void
+  off = get ts_f_off fidx
+  n = get ts_f_len fidx
+  if gt n ulong 30
+    n = ulong 30
+  end
+  base = mul idx ulong 32
+  for i ulong n bound 32
+    put ts_undo_sha (add base i) (get ts_log (add off i))
+  end
+  put ts_undo_sha_len idx n
+end
+
+fn ts_copy_field_to_oerr idx ulong fidx ulong to void
+  off = get ts_f_off fidx
+  n = get ts_f_len fidx
+  if gt n ulong 158
+    n = ulong 158
+  end
+  base = mul idx ulong 160
+  for i ulong n bound 160
+    put ts_omc_err (add base i) (get ts_log (add off i))
+  end
+  put ts_omc_err_len idx n
+end
+
+fn ts_copy_field_to_iout idx ulong fidx ulong to void
+  off = get ts_f_off fidx
+  n = get ts_f_len fidx
+  if gt n ulong 158
+    n = ulong 158
+  end
+  base = mul idx ulong 160
+  for i ulong n bound 160
+    put ts_insp_out (add base i) (get ts_log (add off i))
+  end
+  put ts_insp_out_len idx n
+end
+
+fn ts_reset_disp_meta idx ulong to void
+  put ts_file_len idx ulong 0
+  put ts_undo_sha_len idx ulong 0
+  put ts_omc_err_len idx ulong 0
+  put ts_insp_out_len idx ulong 0
+  put ts_omc_rc idx ulong 999
+  put ts_insp_rc idx ulong 999
+  put ts_has_patch idx ulong 0
+  put ts_applied idx ulong 0
+  put ts_auto idx ulong 0
+end
+
 fn ts_apply_task_rec fc ulong to void
   if lt fc ulong 12
     ret
@@ -273,6 +419,7 @@ fn ts_apply_task_rec fc ulong to void
   put ts_safety idx (ts_parse_u64 (get ts_f_off ulong 6) (get ts_f_len ulong 6))
   put ts_steps_n idx (ts_parse_u64 (get ts_f_off ulong 7) (get ts_f_len ulong 7))
   put ts_undo_id idx ulong 0
+  ts_reset_disp_meta idx
   ts_copy_field_to_title idx ulong 8
   ts_copy_field_to_step idx ulong 9
   ts_copy_field_to_wire idx ulong 10
@@ -359,6 +506,71 @@ fn ts_apply_reply_rec fc ulong to void
   put ts_steps_n idx (add (get ts_steps_n idx) ulong 1)
 end
 
+fn ts_apply_disp_rec fc ulong to void
+  if lt fc ulong 12
+    ret
+  end
+  id = ts_parse_u64 (get ts_f_off ulong 1) (get ts_f_len ulong 1)
+  ex = ts_find_idx id
+  if lt ex long 0
+    ret
+  end
+  idx = ulong ex
+  st = ts_parse_u64 (get ts_f_off ulong 2) (get ts_f_len ulong 2)
+  if gt st ulong 6
+    st = ulong 6
+  end
+  put ts_auto idx ulong 1
+  put ts_stage idx st
+  if gt st (get ts_steps_n idx)
+    put ts_steps_n idx st
+  end
+  put ts_attr idx (ts_parse_u64 (get ts_f_off ulong 3) (get ts_f_len ulong 3))
+  put ts_omc_rc idx (ts_parse_u64 (get ts_f_off ulong 4) (get ts_f_len ulong 4))
+  put ts_insp_rc idx (ts_parse_u64 (get ts_f_off ulong 5) (get ts_f_len ulong 5))
+  put ts_has_patch idx (ts_parse_u64 (get ts_f_off ulong 6) (get ts_f_len ulong 6))
+  put ts_applied idx (ts_parse_u64 (get ts_f_off ulong 7) (get ts_f_len ulong 7))
+  ts_copy_field_to_sha idx ulong 8
+  ts_copy_field_to_file idx ulong 9
+  if gt (get ts_file_len idx) ulong 0
+    put ts_fig idx ulong 1
+    put ts_safety idx ulong 1
+  end
+  ts_copy_field_to_step idx ulong 10
+  ts_copy_field_to_wire idx ulong 11
+end
+
+fn ts_apply_diag_rec fc ulong to void
+  if lt fc ulong 5
+    ret
+  end
+  id = ts_parse_u64 (get ts_f_off ulong 1) (get ts_f_len ulong 1)
+  ex = ts_find_idx id
+  if lt ex long 0
+    ret
+  end
+  idx = ulong ex
+  ts_copy_field_to_oerr idx ulong 2
+  ts_copy_field_to_iout idx ulong 3
+  if gt (get ts_f_len ulong 4) ulong 0
+    ts_copy_field_to_reply idx ulong 4
+  end
+end
+
+fn ts_apply_patch_rec fc ulong to void
+  if lt fc ulong 3
+    ret
+  end
+  id = ts_parse_u64 (get ts_f_off ulong 1) (get ts_f_len ulong 1)
+  ex = ts_find_idx id
+  if lt ex long 0
+    ret
+  end
+  idx = ulong ex
+  ap = ts_parse_u64 (get ts_f_off ulong 2) (get ts_f_len ulong 2)
+  put ts_applied idx ap
+end
+
 fn ts_replay_line start ulong endp ulong to void
   if le endp start
     ret
@@ -386,6 +598,18 @@ fn ts_replay_line start ulong endp ulong to void
   end
   if eq k uchar 82
     ts_apply_reply_rec fc
+    ret
+  end
+  if eq k uchar 68
+    ts_apply_disp_rec fc
+    ret
+  end
+  if eq k uchar 69
+    ts_apply_diag_rec fc
+    ret
+  end
+  if eq k uchar 80
+    ts_apply_patch_rec fc
   end
 end
 
@@ -503,6 +727,21 @@ fn ts_append_reply_req id ulong off ulong n ulong to bool
   for i ulong lim bound 180
     ts_rec_clean_ch (get g_req (add off i))
   end
+  ts_rec_ch uchar 10
+  ok = ts_append_rec_to_disk
+  if ok
+    ts_sync_from_disk
+  end
+  ret ok
+end
+
+fn ts_append_patch_state id ulong applied ulong to bool
+  ts_rec_reset
+  ts_rec_ch uchar 80
+  ts_rec_ch uchar 124
+  ts_rec_u64 id
+  ts_rec_ch uchar 124
+  ts_rec_u64 applied
   ts_rec_ch uchar 10
   ok = ts_append_rec_to_disk
   if ok

@@ -1,0 +1,4130 @@
+target macos
+om2 release
+note omega-droids cockpit/voice/kokoro_tts_macos.om
+note 100% Pure Seeded OM-2 Kokoro-82M Neural TTS on Apple Silicon ARM64 Mach-O
+note Zero Python, Zero C/Obj-C wrappers, Zero network, Zero audible playback unless --play.
+note Loads Apache-2.0 Kokoro-82M F32 safetensors + voice packs from
+note ~/.local/share/omega-voice/kokoro/ (or OMEGA_KOKORO_DIR).
+note CLI:
+note   kokoro-tts-macos --list-voices
+note   kokoro-tts-macos [--voice <id>] [--out <wav>] [--play] [--dry-run] [--file <txt> | <text...>]
+note   OMEGA_VOICE_CHECK=1 kokoro-tts-macos   (silent self-test)
+note Negative controls: rc=2 missing args/file, rc=3 unknown voice, rc=5 missing/corrupt weights.
+
+global g_rg uchar 128
+global g_nm uchar 512
+global g_fn ulong 32
+global g_fds uchar 64
+global g_st uchar 16
+global g_num uchar 32
+global g_path uchar 2048
+global g_dir uchar 1024
+global g_dlen ulong 1
+global g_outp uchar 1024
+global g_oplen ulong 1
+global g_txt uchar 4096
+global g_tlen ulong 1
+global g_vsel uchar 128
+global g_vslen ulong 1
+global g_f_list ulong 1
+global g_f_dry ulong 1
+global g_f_play ulong 1
+global g_io uchar 8388608
+global g_hdr uchar 65536
+global g_hlen ulong 1
+global g_fsize ulong 1
+global g_dstart ulong 1
+global g_fp ulong 1
+global g_cp ulong 12
+global g_aq_done ulong 1
+global g_aq_buf uchar 128
+global g_aq_fmt uchar 64
+
+note 6 dedicated F32 weight slabs (<= 16.5M floats each, total ~85.5M floats = 342 MB BSS)
+global g_wb f32 13000000
+global g_wp f32 16500000
+global g_wd0 f32 16500000
+global g_wd1 f32 13500000
+global g_wd2 f32 14000000
+global g_wg f32 13000000
+global g_top ulong 6
+global g_off ulong 512
+global g_tmpg f32 2048
+
+note Style vector, tokens, durations, activations (time-major [T, C])
+global g_ref_s f32 256
+global g_toks ulong 512
+global g_ntoks ulong 1
+global g_dur ulong 512
+global g_nframes ulong 1
+
+global g_b0 f32 400000
+global g_b1 f32 400000
+global g_bq f32 200000
+global g_bk f32 200000
+global g_bv f32 200000
+global g_den f32 262144
+global g_ten f32 262144
+global g_en f32 262144
+global g_asr f32 262144
+global g_asr_r f32 32768
+global g_f0 f32 1024
+global g_nv f32 1024
+global g_f0c f32 512
+global g_nvc f32 512
+
+global g_x0 f32 5000000
+global g_x1 f32 5000000
+global g_x2 f32 5000000
+global g_x3 f32 5000000
+global g_har f32 900000
+global g_wav f32 200000
+global g_nsamp ulong 1
+
+global g_hann20 f32 20
+global g_cos20 f32 220
+global g_sin20 f32 220
+global g_mu f32 1280
+global g_inv f32 1280
+global g_gam f32 1280
+global g_bet f32 1280
+global g_rng ulong 1
+
+note libSystem.B.dylib symbols ONLY (+ lazy dlopen AudioToolbox ONLY if --play)
+text s_fo "fopen"
+text s_fr "fread"
+text s_fw "fwrite"
+text s_fs "fseek"
+text s_ft "ftell"
+text s_fc "fclose"
+text s_wr "write"
+text s_rd "read"
+text s_cl "close"
+text s_env "getenv"
+text s_sl "strlen"
+text s_mc "memcpy"
+text s_fork "fork"
+text s_pipe "pipe"
+text s_wp "waitpid"
+text s_ex "_exit"
+text s_argc "_NSGetArgc"
+text s_argv "_NSGetArgv"
+text s_cos "cos"
+text s_sin "sin"
+text s_log "log"
+text s_atan2 "atan2"
+text s_uslp "usleep"
+
+text s_atb "/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox"
+text s_aq_new "AudioQueueNewOutput"
+text s_aq_alc "AudioQueueAllocateBuffer"
+text s_aq_enq "AudioQueueEnqueueBuffer"
+text s_aq_str "AudioQueueStart"
+text s_aq_stp "AudioQueueStop"
+text s_aq_dsp "AudioQueueDispose"
+
+text s_rb "rb"
+text s_wb "wb"
+text s_home "HOME"
+text s_def_sub "/.local/share/omega-voice/kokoro"
+text s_ekdir "OMEGA_KOKORO_DIR"
+text s_echk "OMEGA_VOICE_CHECK"
+text s_etxt "OMEGA_VOICE_TEXT"
+text s_evid "OMEGA_VOICE_ID"
+text s_mfile "/kokoro-v1_0.safetensors"
+text s_vpre "/voices/"
+text s_vsuf ".safetensors"
+text s_doff "\"data_offsets\":["
+
+text s_f_list "--list-voices"
+text s_f_voc "--voice"
+text s_f_out "--out"
+text s_f_play "--play"
+text s_f_dry "--dry-run"
+text s_f_file "--file"
+
+text v_0 "af_heart"
+text v_1 "af_bella"
+text v_2 "af_alloy"
+text v_3 "af_aoede"
+text v_4 "am_adam"
+text v_5 "am_michael"
+text v_6 "bf_emma"
+text v_7 "bm_george"
+
+text s_vlist "4\ten-US\tHeart (Kokoro-82M)\taf_heart\n4\ten-US\tBella (Kokoro-82M)\taf_bella\n4\ten-US\tAlloy (Kokoro-82M)\taf_alloy\n4\ten-US\tAoede (Kokoro-82M)\taf_aoede\n4\ten-US\tAdam (Kokoro-82M)\tam_adam\n4\ten-US\tMichael (Kokoro-82M)\tam_michael\n4\ten-GB\tEmma (Kokoro-82M)\tbf_emma\n4\ten-GB\tGeorge (Kokoro-82M)\tbm_george\n# SELECTED: quality=4 name=Heart (Kokoro-82M) id=af_heart\n"
+
+text s_nl "\n"
+text s_chk_ok "KOKORO-TTS-MACOS CHECK PASS (Kokoro-82M Apache-2.0 F32 safetensors + af_heart voice pack verified, 100% pure-OM, silent, zero-network)\n"
+text s_dr1 "TTS_DRY_RUN voice="
+text s_dr2 " quality=4 tokens="
+text s_ok1 "TTS_OK voice="
+text s_ok2 " samples="
+text s_ok3 " rate=24000\n"
+text s_use "ERR: usage: kokoro-tts-macos [--list-voices] [--voice <id>] [--out <wav>] [--play] [--dry-run] [--file <txt> | <text...>]\n"
+text s_evnf "ERR: requested Kokoro voice not found (run --list-voices)\n"
+text s_ewt "ERR: missing or corrupt Kokoro-82M safetensors weights or voice pack\n"
+text s_ewav "ERR: failed to write output WAV file\n"
+
+note Compact English -> Kokoro IPA token-ID lexicon (pipe-delimited word=id,id,...)
+text s_lex "|the=81,83|and=72,56,46|are=69,123|for=48,76,123|you=52,63,158|all=156,76,54|one=65,156,138,56|two=62,156,63,158|three=119,123,156,51,158|four=48,156,76,123|five=48,156,25,64|six=61,156,102,53,61|seven=61,156,86,64,83,56|eight=156,24,62|nine=56,156,25,56|is=102,68|to=62,63,158|of=138,64|in=102,56|on=156,69,56|a=83|this=81,156,102,61|that=81,156,72,62|with=65,156,102,81|from=48,123,156,138,55|have=50,156,72,64|hello=50,83,54,156,31|world=65,156,87,158,54,46|omega=31,55,156,24,92,83|droids=46,123,156,41,46,68|droid=46,123,156,41,46|online=156,69,56,54,157,25,56|ready=123,156,86,46,51|voice=64,156,41,61|neural=56,156,135,123,83,54|speech=61,58,156,51,158,133|local=54,156,31,53,83,54|offline=156,76,48,54,157,25,56|apple=156,72,58,83,54|silicon=61,156,102,54,102,53,83,56|system=61,156,102,61,62,83,55|systems=61,156,102,61,62,83,55,68|zero=68,156,102,123,31|pure=58,52,156,135,123|running=123,156,138,56,102,112|sovereign=61,156,69,64,123,83,56|natural=56,156,72,133,85,83,54|every=156,86,64,123,51|check=133,156,86,53|passed=58,156,72,61,62|complete=53,83,55,58,54,156,51,158,62|verified=64,156,86,123,102,48,25,46|verification=64,157,86,123,102,48,102,53,156,24,131,83,56|mission=55,156,102,131,83,56|control=53,83,56,62,123,156,31,54|network=56,156,86,62,65,87,158,53|cloud=53,54,156,39,46|now=56,156,39|here=50,156,102,123|today=62,83,46,156,24|good=92,156,135,46|morning=55,156,76,123,56,102,112|welcome=65,156,86,54,53,83,55|clear=53,54,156,102,123|signal=61,156,102,92,56,83,54|sound=61,156,39,56,46|audio=156,76,46,51,31|model=55,156,69,46,83,54|fast=48,156,72,61,62|clean=53,54,156,51,158,56|build=44,156,102,54,46|code=53,156,31,46|we=65,156,51,158|can=53,156,72,56|speak=61,58,156,51,158,53|listen=54,156,102,61,83,56|without=65,102,81,156,39,62|any=156,86,56,51|server=61,156,87,158,64,85|your=52,156,76,123|our=156,39,85|native=56,156,24,62,102,64|machine=55,83,131,156,51,158,56|test=62,156,86,61,62|green=92,123,156,51,158,56|status=61,62,156,24,62,83,61|nominal=56,156,69,55,102,56,83,54|kokoro=53,156,31,53,83,123,31|whisper=65,156,102,61,58,85|studio=61,62,156,63,158,46,51,31|cockpit=53,156,69,53,58,102,62|"
+
+note Tensor names
+text suf_wg ".weight_g"
+text suf_wv ".weight_v"
+text suf_b ".bias"
+text suf_w ".weight"
+text tb_we "bert.embeddings.word_embeddings.weight"
+text tb_pe "bert.embeddings.position_embeddings.weight"
+text tb_te "bert.embeddings.token_type_embeddings.weight"
+text tb_lnw "bert.embeddings.LayerNorm.weight"
+text tb_lnb "bert.embeddings.LayerNorm.bias"
+text tb_mw "bert.encoder.embedding_hidden_mapping_in.weight"
+text tb_mb "bert.encoder.embedding_hidden_mapping_in.bias"
+text tb_qw "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.query.weight"
+text tb_qb "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.query.bias"
+text tb_kw "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.key.weight"
+text tb_kb "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.key.bias"
+text tb_vw "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.value.weight"
+text tb_vb "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.value.bias"
+text tb_dw "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.dense.weight"
+text tb_db "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.dense.bias"
+text tb_alnw "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.LayerNorm.weight"
+text tb_alnb "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.LayerNorm.bias"
+text tb_fw "bert.encoder.albert_layer_groups.0.albert_layers.0.ffn.weight"
+text tb_fb "bert.encoder.albert_layer_groups.0.albert_layers.0.ffn.bias"
+text tb_fow "bert.encoder.albert_layer_groups.0.albert_layers.0.ffn_output.weight"
+text tb_fob "bert.encoder.albert_layer_groups.0.albert_layers.0.ffn_output.bias"
+text tb_flnw "bert.encoder.albert_layer_groups.0.albert_layers.0.full_layer_layer_norm.weight"
+text tb_flnb "bert.encoder.albert_layer_groups.0.albert_layers.0.full_layer_layer_norm.bias"
+text tb_bew "bert_encoder.weight"
+text tb_beb "bert_encoder.bias"
+text tt_emb "text_encoder.embedding.weight"
+text tt_cnn "text_encoder.cnn."
+text tt_c0 ".0"
+text tt_g ".1.gamma"
+text tt_bt ".1.beta"
+text tt_lstm "text_encoder.lstm"
+text sl_wih ".weight_ih_l0"
+text sl_whh ".weight_hh_l0"
+text sl_bih ".bias_ih_l0"
+text sl_bhh ".bias_hh_l0"
+text sl_wihr ".weight_ih_l0_reverse"
+text sl_whhr ".weight_hh_l0_reverse"
+text sl_bihr ".bias_ih_l0_reverse"
+text sl_bhhr ".bias_hh_l0_reverse"
+text tp_te "predictor.text_encoder.lstms."
+text tp_fcw ".fc.weight"
+text tp_fcb ".fc.bias"
+text tp_lstm "predictor.lstm"
+text tp_dpw "predictor.duration_proj.linear_layer.weight"
+text tp_dpb "predictor.duration_proj.linear_layer.bias"
+text tp_sh "predictor.shared"
+text tp_f0 "predictor.F0."
+text tp_n "predictor.N."
+text tp_f0pw "predictor.F0_proj.weight"
+text tp_f0pb "predictor.F0_proj.bias"
+text tp_npw "predictor.N_proj.weight"
+text tp_npb "predictor.N_proj.bias"
+text td_f0c "decoder.F0_conv"
+text td_nc "decoder.N_conv"
+text td_asr "decoder.asr_res.0"
+text td_enc "decoder.encode"
+text td_dec "decoder.decode."
+text s_c1 ".conv1"
+text s_c2 ".conv2"
+text s_c11 ".conv1x1"
+text s_n1w ".norm1.fc.weight"
+text s_n1b ".norm1.fc.bias"
+text s_n2w ".norm2.fc.weight"
+text s_n2b ".norm2.fc.bias"
+text s_pl ".pool"
+text tg_ups "decoder.generator.ups."
+text tg_nc "decoder.generator.noise_convs."
+text tg_nr "decoder.generator.noise_res."
+text tg_rb "decoder.generator.resblocks."
+text tg_msw "decoder.generator.m_source.l_linear.weight"
+text tg_msb "decoder.generator.m_source.l_linear.bias"
+text tg_cp "decoder.generator.conv_post"
+text s_convs1 ".convs1."
+text s_convs2 ".convs2."
+text s_ad1 ".adain1."
+text s_ad2 ".adain2."
+text s_al1 ".alpha1."
+text s_al2 ".alpha2."
+
+note ---- Register & libSystem helpers ----
+
+fn p64 o ulong v ulong to void
+  for i ulong 8
+    put g_rg add o i uchar and shr v mul i ulong 8 ulong 255
+  end
+end
+
+fn g64 o ulong to ulong
+  v = ulong 0
+  for i ulong 8
+    v = or v shl ulong get g_rg add o i mul i ulong 8
+  end
+  ret v
+end
+
+fn set_nm s view uchar * to void
+  n = len s
+  if gt n ulong 500
+    n = ulong 500
+  end
+  for i ulong n bound 512
+    put g_nm i get s i
+  end
+  put g_nm n uchar 0
+end
+
+fn dl_open s view uchar * to ulong
+  set_nm s
+  p64 ulong 0 ulong libptr g_nm 0 512
+  p64 ulong 8 ulong 2
+  lr = libcall ulong libfn 0 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn dls s view uchar * to ulong
+  set_nm s
+  p64 ulong 0 ulong 18446744073709551614
+  p64 ulong 8 ulong libptr g_nm 0 512
+  lr = libcall ulong libfn 1 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn libback k ulong a ulong b ulong c ulong d ulong e ulong to ulong
+  if eq k ulong 0
+    put g_aq_done 0 ulong 1
+  end
+  ret ulong 0
+end
+
+fn init_syms to bool
+  put g_fn 0 dls s_fo
+  put g_fn 1 dls s_fr
+  put g_fn 2 dls s_fw
+  put g_fn 3 dls s_fs
+  put g_fn 4 dls s_ft
+  put g_fn 5 dls s_fc
+  put g_fn 6 dls s_wr
+  put g_fn 7 dls s_rd
+  put g_fn 8 dls s_cl
+  put g_fn 9 dls s_env
+  put g_fn 10 dls s_sl
+  put g_fn 11 dls s_mc
+  put g_fn 12 dls s_fork
+  put g_fn 13 dls s_pipe
+  put g_fn 14 dls s_wp
+  put g_fn 15 dls s_ex
+  put g_fn 16 dls s_argc
+  put g_fn 17 dls s_argv
+  put g_fn 18 dls s_cos
+  put g_fn 19 dls s_sin
+  put g_fn 20 dls s_log
+  put g_fn 21 dls s_atan2
+  put g_fn 22 dls s_uslp
+  for i ulong 23
+    if eq get g_fn i ulong 0
+      ret false
+    end
+  end
+  ret true
+end
+
+fn c_write fd ulong ptr ulong n ulong to void
+  if eq n ulong 0
+    ret
+  end
+  p64 ulong 0 fd
+  p64 ulong 8 ptr
+  p64 ulong 16 n
+  lr = libcall get g_fn 6 g_rg 0 128
+end
+
+fn wr_lit fd ulong s view uchar * to void
+  set_nm s
+  c_write fd ulong libptr g_nm 0 512 len s
+end
+
+fn wr_u64 fd ulong v ulong to void
+  if eq v ulong 0
+    put g_num 0 uchar 48
+    c_write fd ulong libptr g_num 0 32 ulong 1
+    ret
+  end
+  k = ulong 0
+  x = v
+  while gt x ulong 0 bound 24
+    put g_num k uchar add ulong 48 rem x ulong 10
+    x = div x ulong 10
+    k = add k ulong 1
+  end
+  i = ulong 0
+  j = sub k ulong 1
+  while lt i j bound 24
+    a = get g_num i
+    put g_num i get g_num j
+    put g_num j a
+    i = add i ulong 1
+    j = sub j ulong 1
+  end
+  c_write fd ulong libptr g_num 0 32 k
+end
+
+fn c_getenv s view uchar * to ulong
+  set_nm s
+  p64 ulong 0 ulong libptr g_nm 0 512
+  lr = libcall get g_fn 9 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn c_strlen ptr ulong to ulong
+  if eq ptr ulong 0
+    ret ulong 0
+  end
+  p64 ulong 0 ptr
+  lr = libcall get g_fn 10 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn c_memcpy dst ulong src ulong n ulong to void
+  if eq n ulong 0
+    ret
+  end
+  p64 ulong 0 dst
+  p64 ulong 8 src
+  p64 ulong 16 n
+  lr = libcall get g_fn 11 g_rg 0 128
+end
+
+fn c_fopen path_ptr ulong mode view uchar * to ulong
+  set_nm mode
+  p64 ulong 0 path_ptr
+  p64 ulong 8 ulong libptr g_nm 0 512
+  lr = libcall get g_fn 0 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn c_fread ptr ulong nb ulong fp ulong to ulong
+  p64 ulong 0 ptr
+  p64 ulong 8 ulong 1
+  p64 ulong 16 nb
+  p64 ulong 24 fp
+  lr = libcall get g_fn 1 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn c_fwrite ptr ulong nb ulong fp ulong to ulong
+  p64 ulong 0 ptr
+  p64 ulong 8 ulong 1
+  p64 ulong 16 nb
+  p64 ulong 24 fp
+  lr = libcall get g_fn 2 g_rg 0 128
+  ret g64 ulong 0
+end
+
+fn c_fseek fp ulong off ulong whence ulong to long
+  p64 ulong 0 fp
+  p64 ulong 8 off
+  p64 ulong 16 whence
+  lr = libcall get g_fn 3 g_rg 0 128
+  ret bitcast long g64 ulong 0
+end
+
+fn c_ftell fp ulong to long
+  p64 ulong 0 fp
+  lr = libcall get g_fn 4 g_rg 0 128
+  ret bitcast long g64 ulong 0
+end
+
+fn c_fclose fp ulong to void
+  if eq fp ulong 0
+    ret
+  end
+  p64 ulong 0 fp
+  lr = libcall get g_fn 5 g_rg 0 128
+end
+
+fn c_pipe w ulong to int
+  p64 ulong 0 ulong libptr g_fds mul w ulong 8 8
+  lr = libcall get g_fn 13 g_rg 0 128
+  ret bitcast int uint and g64 ulong 0 ulong 4294967295
+end
+
+fn c_fork to long
+  lr = libcall get g_fn 12 g_rg 0 128
+  ret bitcast long g64 ulong 0
+end
+
+fn c_close fd int to void
+  p64 ulong 0 ulong fd
+  lr = libcall get g_fn 8 g_rg 0 128
+end
+
+fn c_exit code int to void
+  p64 ulong 0 ulong code
+  lr = libcall get g_fn 15 g_rg 0 128
+end
+
+fn c_wait pid ulong to void
+  p64 ulong 0 pid
+  p64 ulong 8 ulong libptr g_st 0 16
+  p64 ulong 16 ulong 0
+  lr = libcall get g_fn 14 g_rg 0 128
+end
+
+fn get_fd idx ulong to int
+  o = mul idx ulong 4
+  v = uint 0
+  for i ulong 4
+    v = or v shl uint get g_fds add o i mul uint i uint 8
+  end
+  ret bitcast int v
+end
+
+fn pipe_wr_io fd int n ulong to void
+  base = ulong libptr g_io 0 8388608
+  off = ulong 0
+  while lt off n bound 200000
+    p64 ulong 0 ulong fd
+    p64 ulong 8 add base off
+    p64 ulong 16 sub n off
+    lr = libcall get g_fn 6 g_rg 0 128
+    k = bitcast long g64 ulong 0
+    if le k long 0
+      break
+    end
+    off = add off ulong k
+  end
+end
+
+fn pipe_rd_io fd int n ulong to void
+  base = ulong libptr g_io 0 8388608
+  off = ulong 0
+  while lt off n bound 200000
+    p64 ulong 0 ulong fd
+    p64 ulong 8 add base off
+    p64 ulong 16 sub n off
+    lr = libcall get g_fn 7 g_rg 0 128
+    k = bitcast long g64 ulong 0
+    if le k long 0
+      break
+    end
+    off = add off ulong k
+  end
+end
+
+fn d_math1 idx ulong x f64 to f64
+  p64 ulong 64 bitcast ulong x
+  lr = libcall get g_fn idx g_rg 0 128
+  ret bitcast f64 g64 ulong 64
+end
+
+fn d_atan2 y f64 x f64 to f64
+  p64 ulong 64 bitcast ulong y
+  p64 ulong 72 bitcast ulong x
+  lr = libcall get g_fn 21 g_rg 0 128
+  ret bitcast f64 g64 ulong 64
+end
+
+note ---- Fast Pure-OM f32 Math ----
+
+fn fast_exp x f32 to f32
+  xc = x
+  if lt xc -87.0f32
+    ret 0.0f32
+  end
+  if gt xc 88.0f32
+    xc = 88.0f32
+  end
+  z = mul xc 1.4426950408889634f32
+  k = int z
+  if lt xc 0.0f32
+    if lt z sub f32 k 0.5f32
+      k = sub k int 1
+    end
+  else
+    if gt z add f32 k 0.5f32
+      k = add k int 1
+    end
+  end
+  r = sub xc mul f32 k 0.6931471805599453f32
+  p = fma 0.0013888889f32 r 0.0083333338f32
+  p = fma p r 0.041666668f32
+  p = fma p r 0.16666667f32
+  p = fma p r 0.5f32
+  p = fma p r 1.0f32
+  p = fma p r 1.0f32
+  ret mul p bitcast f32 shl uint add k int 127 uint 23
+end
+
+fn fast_sig x f32 to f32
+  if ge x 0.0f32
+    ret div 1.0f32 add 1.0f32 fast_exp neg x
+  end
+  e = fast_exp x
+  ret div e add 1.0f32 e
+end
+
+fn fast_tanh x f32 to f32
+  if gt x 10.0f32
+    ret 1.0f32
+  end
+  if lt x -10.0f32
+    ret -1.0f32
+  end
+  e = fast_exp mul 2.0f32 x
+  ret div sub e 1.0f32 add e 1.0f32
+end
+
+fn fast_gelu x f32 to f32
+  x3 = mul mul x x x
+  u = mul 0.7978845608f32 fma 0.044715f32 x3 x
+  ret mul 0.5f32 mul x add 1.0f32 fast_tanh u
+end
+
+fn fast_sin x f32 to f32
+  q = mul x 0.15915494309189535f32
+  k = int q
+  if lt q 0.0f32
+    if lt q sub f32 k 0.5f32
+      k = sub k int 1
+    end
+  else
+    if gt q add f32 k 0.5f32
+      k = add k int 1
+    end
+  end
+  r = sub x mul f32 k 6.283185307179586f32
+  if gt r 1.5707963267948966f32
+    r = sub 3.141592653589793f32 r
+  end
+  if lt r -1.5707963267948966f32
+    r = sub -3.141592653589793f32 r
+  end
+  r2 = mul r r
+  p = fma -0.0001984127f32 r2 0.0083333338f32
+  p = fma p r2 -0.16666667f32
+  ret fma mul r r2 p r
+end
+
+fn lrelu x f32 slope f32 to f32
+  if ge x 0.0f32
+    ret x
+  end
+  ret mul x slope
+end
+
+fn rng_u01 to f32
+  x = get g_rng 0
+  if eq x ulong 0
+    x = ulong 88172645463325252
+  end
+  x = xor x shl x ulong 13
+  x = xor x shr x ulong 7
+  x = xor x shl x ulong 17
+  put g_rng 0 x
+  u = and shr x ulong 40 ulong 16777215
+  if eq u ulong 0
+    u = ulong 1
+  end
+  ret mul f32 u 0.000000059604644775390625f32
+end
+
+fn rng_gauss to f32
+  u1 = rng_u01
+  u2 = rng_u01
+  r = fsqrt mul -2.0f32 f32 d_math1 ulong 20 f64 u1
+  ret mul r fast_sin mul 6.2831853f32 u2
+end
+
+fn w_get slab ulong idx ulong to f32
+  if eq slab ulong 0
+    ret get g_wb idx
+  end
+  if eq slab ulong 1
+    ret get g_wp idx
+  end
+  if eq slab ulong 2
+    ret get g_wd0 idx
+  end
+  if eq slab ulong 3
+    ret get g_wd1 idx
+  end
+  if eq slab ulong 4
+    ret get g_wd2 idx
+  end
+  ret get g_wg idx
+end
+
+fn w_put slab ulong idx ulong v f32 to void
+  if eq slab ulong 0
+    put g_wb idx v
+    ret
+  end
+  if eq slab ulong 1
+    put g_wp idx v
+    ret
+  end
+  if eq slab ulong 2
+    put g_wd0 idx v
+    ret
+  end
+  if eq slab ulong 3
+    put g_wd1 idx v
+    ret
+  end
+  if eq slab ulong 4
+    put g_wd2 idx v
+    ret
+  end
+  put g_wg idx v
+end
+
+note ---- Argv / CLI / Paths ----
+
+fn get_argc to ulong
+  lr = libcall get g_fn 16 g_rg 0 128
+  ap = g64 ulong 0
+  if eq ap ulong 0
+    ret ulong 0
+  end
+  c_memcpy ulong libptr g_num 0 32 ap ulong 4
+  v = uint 0
+  for i ulong 4
+    v = or v shl uint get g_num i mul uint i uint 8
+  end
+  ret ulong v
+end
+
+fn get_argv_ptr idx ulong to ulong
+  lr = libcall get g_fn 17 g_rg 0 128
+  app = g64 ulong 0
+  if eq app ulong 0
+    ret ulong 0
+  end
+  c_memcpy ulong libptr g_num 0 32 app ulong 8
+  av = ulong 0
+  for i ulong 8
+    av = or av shl ulong get g_num i mul i ulong 8
+  end
+  if eq av ulong 0
+    ret ulong 0
+  end
+  c_memcpy ulong libptr g_num 0 32 add av mul idx ulong 8 ulong 8
+  p = ulong 0
+  for i ulong 8
+    p = or p shl ulong get g_num i mul i ulong 8
+  end
+  ret p
+end
+
+fn nm_eq_lit n ulong s view uchar * to bool
+  if ne n len s
+    ret false
+  end
+  for i ulong n bound 64
+    if ne get g_nm i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn init_model_dir to bool
+  p = c_getenv s_ekdir
+  if ne p ulong 0
+    n = c_strlen p
+    if gt n ulong 0
+      if gt n ulong 900
+        n = ulong 900
+      end
+      c_memcpy ulong libptr g_dir 0 1024 p n
+      put g_dir n uchar 0
+      put g_dlen 0 n
+      ret true
+    end
+  end
+  h = c_getenv s_home
+  if eq h ulong 0
+    ret false
+  end
+  hn = c_strlen h
+  if gt hn ulong 800
+    hn = ulong 800
+  end
+  c_memcpy ulong libptr g_dir 0 1024 h hn
+  sn = len s_def_sub
+  for i ulong sn bound 64
+    put g_dir add hn i get s_def_sub i
+  end
+  tot = add hn sn
+  put g_dir tot uchar 0
+  put g_dlen 0 tot
+  ret true
+end
+
+fn build_subpath suffix view uchar * to void
+  dn = get g_dlen 0
+  for i ulong dn bound 1024
+    put g_path i get g_dir i
+  end
+  sn = len suffix
+  for j ulong sn bound 128
+    put g_path add dn j get suffix j
+  end
+  put g_path add dn sn uchar 0
+end
+
+fn set_default_voice to void
+  n = len v_0
+  for i ulong n bound 32
+    put g_vsel i get v_0 i
+  end
+  put g_vsel n uchar 0
+  put g_vslen 0 n
+end
+
+fn match_voice_id to bool
+  vn = get g_vslen 0
+  if eq vn ulong 0
+    set_default_voice
+    ret true
+  end
+  for i ulong vn bound 64
+    put g_nm i get g_vsel i
+  end
+  if nm_eq_lit vn v_0
+    ret true
+  end
+  if nm_eq_lit vn v_1
+    ret true
+  end
+  if nm_eq_lit vn v_2
+    ret true
+  end
+  if nm_eq_lit vn v_3
+    ret true
+  end
+  if nm_eq_lit vn v_4
+    ret true
+  end
+  if nm_eq_lit vn v_5
+    ret true
+  end
+  if nm_eq_lit vn v_6
+    ret true
+  end
+  if nm_eq_lit vn v_7
+    ret true
+  end
+  ret false
+end
+
+fn append_txt_cstr ptr ulong to void
+  n = c_strlen ptr
+  if eq n ulong 0
+    ret
+  end
+  tl = get g_tlen 0
+  if gt tl ulong 0
+    if lt tl ulong 4000
+      put g_txt tl uchar 32
+      tl = add tl ulong 1
+    end
+  end
+  if gt add tl n ulong 4000
+    n = sub ulong 4000 tl
+  end
+  if gt n ulong 0
+    c_memcpy add ulong libptr g_txt 0 4096 tl ptr n
+    tl = add tl n
+  end
+  put g_txt tl uchar 0
+  put g_tlen 0 tl
+end
+
+fn load_txt_file ptr ulong to bool
+  fp = c_fopen ptr s_rb
+  if eq fp ulong 0
+    ret false
+  end
+  got = c_fread ulong libptr g_txt 0 4096 ulong 4000 fp
+  c_fclose fp
+  put g_txt got uchar 0
+  put g_tlen 0 got
+  ret gt got ulong 0
+end
+
+fn parse_cli to int
+  put g_f_list 0 ulong 0
+  put g_f_dry 0 ulong 0
+  put g_f_play 0 ulong 0
+  put g_oplen 0 ulong 0
+  put g_tlen 0 ulong 0
+  set_default_voice
+  ev = c_getenv s_evid
+  if ne ev ulong 0
+    vn = c_strlen ev
+    if gt vn ulong 0
+      if gt vn ulong 100
+        vn = ulong 100
+      end
+      c_memcpy ulong libptr g_vsel 0 128 ev vn
+      put g_vsel vn uchar 0
+      put g_vslen 0 vn
+    end
+  end
+  ac = get_argc
+  i = ulong 1
+  while lt i ac bound 64
+    ap = get_argv_ptr i
+    an = c_strlen ap
+    if gt an ulong 500
+      an = ulong 500
+    end
+    c_memcpy ulong libptr g_nm 0 512 ap an
+    put g_nm an uchar 0
+    if nm_eq_lit an s_f_list
+      put g_f_list 0 ulong 1
+      i = add i ulong 1
+      continue
+    end
+    if nm_eq_lit an s_f_dry
+      put g_f_dry 0 ulong 1
+      i = add i ulong 1
+      continue
+    end
+    if nm_eq_lit an s_f_play
+      put g_f_play 0 ulong 1
+      i = add i ulong 1
+      continue
+    end
+    if nm_eq_lit an s_f_voc
+      if ge add i ulong 1 ac
+        ret int 2
+      end
+      vp = get_argv_ptr add i ulong 1
+      vn = c_strlen vp
+      if gt vn ulong 100
+        vn = ulong 100
+      end
+      c_memcpy ulong libptr g_vsel 0 128 vp vn
+      put g_vsel vn uchar 0
+      put g_vslen 0 vn
+      i = add i ulong 2
+      continue
+    end
+    if nm_eq_lit an s_f_out
+      if ge add i ulong 1 ac
+        ret int 2
+      end
+      op = get_argv_ptr add i ulong 1
+      on = c_strlen op
+      if gt on ulong 1000
+        on = ulong 1000
+      end
+      c_memcpy ulong libptr g_outp 0 1024 op on
+      put g_outp on uchar 0
+      put g_oplen 0 on
+      i = add i ulong 2
+      continue
+    end
+    if nm_eq_lit an s_f_file
+      if ge add i ulong 1 ac
+        ret int 2
+      end
+      fp = get_argv_ptr add i ulong 1
+      if not load_txt_file fp
+        ret int 2
+      end
+      i = add i ulong 2
+      continue
+    end
+    append_txt_cstr ap
+    i = add i ulong 1
+  end
+  if eq get g_tlen 0 ulong 0
+    et = c_getenv s_etxt
+    if ne et ulong 0
+      append_txt_cstr et
+    end
+  end
+  ret int 0
+end
+
+note ---- Pure-OM English -> Kokoro-82M IPA G2P ----
+
+fn push_tok id ulong to void
+  n = get g_ntoks 0
+  if lt n ulong 508
+    put g_toks n id
+    put g_ntoks 0 add n ulong 1
+  end
+end
+
+fn to_lower c uchar to uchar
+  if ge c uchar 65
+    if le c uchar 90
+      ret add c uchar 32
+    end
+  end
+  ret c
+end
+
+fn is_alpha c uchar to bool
+  lc = to_lower c
+  if ge lc uchar 97
+    if le lc uchar 122
+      ret true
+    end
+  end
+  ret false
+end
+
+fn is_vowel c uchar to bool
+  lc = to_lower c
+  if eq lc uchar 97
+    ret true
+  end
+  if eq lc uchar 101
+    ret true
+  end
+  if eq lc uchar 105
+    ret true
+  end
+  if eq lc uchar 111
+    ret true
+  end
+  if eq lc uchar 117
+    ret true
+  end
+  if eq lc uchar 121
+    ret true
+  end
+  ret false
+end
+
+fn emit_lexicon off ulong wl ulong to bool
+  ln = len s_lex
+  i = ulong 0
+  while lt i ln bound 4096
+    if eq get s_lex i uchar 124
+      p = add i ulong 1
+      if lt add p wl ln
+        if eq get s_lex add p wl uchar 61
+          ok = true
+          for j ulong wl bound 64
+            if ne get s_lex add p j to_lower get g_txt add off j
+              ok = false
+              break
+            end
+          end
+          if ok
+            q = add add p wl ulong 1
+            v = ulong 0
+            has_d = false
+            while lt q ln bound 128
+              ch = get s_lex q
+              if eq ch uchar 124
+                if has_d
+                  push_tok v
+                end
+                ret true
+              end
+              if eq ch uchar 44
+                if has_d
+                  push_tok v
+                end
+                v = ulong 0
+                has_d = false
+              else
+                if ge ch uchar 48
+                  if le ch uchar 57
+                    v = add mul v ulong 10 ulong sub ch uchar 48
+                    has_d = true
+                  end
+                end
+              end
+              q = add q ulong 1
+            end
+            ret true
+          end
+        end
+      end
+    end
+    i = add i ulong 1
+  end
+  ret false
+end
+
+fn g2p_word_rules off ulong wl ulong to void
+  silent_e = false
+  if gt wl ulong 2
+    if eq to_lower get g_txt add off sub wl ulong 1 uchar 101
+      if not is_vowel get g_txt add off sub wl ulong 2
+        silent_e = true
+      end
+    end
+  end
+  i = ulong 0
+  stressed = false
+  while lt i wl bound 64
+    c0 = to_lower get g_txt add off i
+    c1 = uchar 0
+    c2 = uchar 0
+    c3 = uchar 0
+    if lt add i ulong 1 wl
+      c1 = to_lower get g_txt add off add i ulong 1
+    end
+    if lt add i ulong 2 wl
+      c2 = to_lower get g_txt add off add i ulong 2
+    end
+    if lt add i ulong 3 wl
+      c3 = to_lower get g_txt add off add i ulong 3
+    end
+    if silent_e
+      if eq add i ulong 1 wl
+        break
+      end
+    end
+    if eq c0 uchar 116
+      if eq c1 uchar 105
+        if eq c2 uchar 111
+          if eq c3 uchar 110
+            push_tok ulong 131
+            push_tok ulong 83
+            push_tok ulong 56
+            i = add i ulong 4
+            continue
+          end
+        end
+      end
+    end
+    if eq c0 uchar 115
+      if eq c1 uchar 105
+        if eq c2 uchar 111
+          if eq c3 uchar 110
+            push_tok ulong 147
+            push_tok ulong 83
+            push_tok ulong 56
+            i = add i ulong 4
+            continue
+          end
+        end
+      end
+    end
+    if eq c0 uchar 99
+      if eq c1 uchar 104
+        push_tok ulong 133
+        i = add i ulong 2
+        continue
+      end
+      if eq c1 uchar 107
+        push_tok ulong 53
+        i = add i ulong 2
+        continue
+      end
+    end
+    if eq c0 uchar 115
+      if eq c1 uchar 104
+        push_tok ulong 131
+        i = add i ulong 2
+        continue
+      end
+    end
+    if eq c0 uchar 116
+      if eq c1 uchar 104
+        push_tok ulong 119
+        i = add i ulong 2
+        continue
+      end
+    end
+    if eq c0 uchar 112
+      if eq c1 uchar 104
+        push_tok ulong 48
+        i = add i ulong 2
+        continue
+      end
+    end
+    if eq c0 uchar 110
+      if eq c1 uchar 103
+        push_tok ulong 112
+        i = add i ulong 2
+        continue
+      end
+    end
+    if eq c0 uchar 101
+      if or eq c1 uchar 101 eq c1 uchar 97
+        if not stressed
+          push_tok ulong 156
+          stressed = true
+        end
+        push_tok ulong 51
+        push_tok ulong 158
+        i = add i ulong 2
+        continue
+      end
+    end
+    if eq c0 uchar 111
+      if eq c1 uchar 111
+        if not stressed
+          push_tok ulong 156
+          stressed = true
+        end
+        push_tok ulong 63
+        push_tok ulong 158
+        i = add i ulong 2
+        continue
+      end
+      if or eq c1 uchar 117 eq c1 uchar 119
+        if not stressed
+          push_tok ulong 156
+          stressed = true
+        end
+        push_tok ulong 39
+        i = add i ulong 2
+        continue
+      end
+      if or eq c1 uchar 105 eq c1 uchar 121
+        if not stressed
+          push_tok ulong 156
+          stressed = true
+        end
+        push_tok ulong 41
+        i = add i ulong 2
+        continue
+      end
+    end
+    if eq c0 uchar 97
+      if or eq c1 uchar 105 eq c1 uchar 121
+        if not stressed
+          push_tok ulong 156
+          stressed = true
+        end
+        push_tok ulong 24
+        i = add i ulong 2
+        continue
+      end
+    end
+    if eq c1 uchar 114
+      if or eq c0 uchar 101 or eq c0 uchar 105 eq c0 uchar 117
+        if not stressed
+          push_tok ulong 156
+          stressed = true
+        end
+        push_tok ulong 87
+        push_tok ulong 158
+        i = add i ulong 2
+        continue
+      end
+      if eq c0 uchar 97
+        if not stressed
+          push_tok ulong 156
+          stressed = true
+        end
+        push_tok ulong 69
+        push_tok ulong 123
+        i = add i ulong 2
+        continue
+      end
+      if eq c0 uchar 111
+        if not stressed
+          push_tok ulong 156
+          stressed = true
+        end
+        push_tok ulong 76
+        push_tok ulong 123
+        i = add i ulong 2
+        continue
+      end
+    end
+    if eq c0 c1
+      if not is_vowel c0
+        i = add i ulong 1
+        continue
+      end
+    end
+    g2p_single_char c0 c1 i silent_e stressed
+    if is_vowel c0
+      stressed = true
+    end
+    i = add i ulong 1
+  end
+end
+
+fn g2p_single_char c0 uchar c1 uchar pos ulong silent_e bool stressed bool to void
+  if eq c0 uchar 97
+    if not stressed
+      push_tok ulong 156
+    end
+    if silent_e
+      push_tok ulong 24
+    else
+      push_tok ulong 72
+    end
+    ret
+  end
+  if eq c0 uchar 101
+    if not stressed
+      push_tok ulong 156
+    end
+    if silent_e
+      push_tok ulong 51
+      push_tok ulong 158
+    else
+      push_tok ulong 86
+    end
+    ret
+  end
+  if eq c0 uchar 105
+    if not stressed
+      push_tok ulong 156
+    end
+    if silent_e
+      push_tok ulong 25
+    else
+      push_tok ulong 102
+    end
+    ret
+  end
+  if eq c0 uchar 111
+    if not stressed
+      push_tok ulong 156
+    end
+    if silent_e
+      push_tok ulong 31
+    else
+      push_tok ulong 69
+    end
+    ret
+  end
+  if eq c0 uchar 117
+    if not stressed
+      push_tok ulong 156
+    end
+    if silent_e
+      push_tok ulong 63
+      push_tok ulong 158
+    else
+      push_tok ulong 138
+    end
+    ret
+  end
+  if eq c0 uchar 121
+    if eq pos ulong 0
+      push_tok ulong 52
+    else
+      push_tok ulong 51
+    end
+    ret
+  end
+  if eq c0 uchar 98
+    push_tok ulong 44
+  end
+  if eq c0 uchar 99
+    if or eq c1 uchar 101 or eq c1 uchar 105 eq c1 uchar 121
+      push_tok ulong 61
+    else
+      push_tok ulong 53
+    end
+  end
+  if eq c0 uchar 100
+    push_tok ulong 46
+  end
+  if eq c0 uchar 102
+    push_tok ulong 48
+  end
+  if eq c0 uchar 103
+    push_tok ulong 92
+  end
+  if eq c0 uchar 104
+    push_tok ulong 50
+  end
+  if eq c0 uchar 106
+    push_tok ulong 82
+  end
+  if eq c0 uchar 107
+    push_tok ulong 53
+  end
+  if eq c0 uchar 108
+    push_tok ulong 54
+  end
+  if eq c0 uchar 109
+    push_tok ulong 55
+  end
+  if eq c0 uchar 110
+    push_tok ulong 56
+  end
+  if eq c0 uchar 112
+    push_tok ulong 58
+  end
+  if eq c0 uchar 113
+    push_tok ulong 53
+  end
+  if eq c0 uchar 114
+    push_tok ulong 123
+  end
+  if eq c0 uchar 115
+    push_tok ulong 61
+  end
+  if eq c0 uchar 116
+    push_tok ulong 62
+  end
+  if eq c0 uchar 118
+    push_tok ulong 64
+  end
+  if eq c0 uchar 119
+    push_tok ulong 65
+  end
+  if eq c0 uchar 120
+    push_tok ulong 53
+    push_tok ulong 61
+  end
+  if eq c0 uchar 122
+    push_tok ulong 68
+  end
+end
+
+fn text_to_kokoro_tokens to void
+  put g_ntoks 0 ulong 0
+  push_tok ulong 0
+  tl = get g_tlen 0
+  i = ulong 0
+  need_sp = false
+  while lt i tl bound 4096
+    c = get g_txt i
+    if is_alpha c
+      if need_sp
+        push_tok ulong 16
+      end
+      ws = i
+      while lt i tl bound 64
+        if not is_alpha get g_txt i
+          break
+        end
+        i = add i ulong 1
+      end
+      wl = sub i ws
+      if not emit_lexicon ws wl
+        g2p_word_rules ws wl
+      end
+      need_sp = true
+      continue
+    end
+    if eq c uchar 46
+      push_tok ulong 4
+      need_sp = true
+    end
+    if eq c uchar 44
+      push_tok ulong 3
+      need_sp = true
+    end
+    if eq c uchar 33
+      push_tok ulong 5
+      need_sp = true
+    end
+    if eq c uchar 63
+      push_tok ulong 6
+      need_sp = true
+    end
+    i = add i ulong 1
+  end
+  push_tok ulong 0
+end
+
+note ---- Safetensors JSON Lookup & Weight-Norm Fused Loader ----
+
+fn io_u32 off ulong to uint
+  ret or or uint get g_io off shl uint get g_io add off ulong 1 uint 8 or shl uint get g_io add off ulong 2 uint 16 shl uint get g_io add off ulong 3 uint 24
+end
+
+fn io_u64 off ulong to ulong
+  v = ulong 0
+  for i ulong 8
+    v = or v shl ulong get g_io add off i mul i ulong 8
+  end
+  ret v
+end
+
+fn hdr_match_at pos ulong pat view uchar * to bool
+  pl = len pat
+  hl = get g_hlen 0
+  if gt add pos pl hl
+    ret false
+  end
+  for i ulong pl bound 128
+    if ne get g_hdr add pos i get pat i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn hdr_match_nm pos ulong nlen ulong to bool
+  hl = get g_hlen 0
+  if gt add pos nlen hl
+    ret false
+  end
+  for i ulong nlen bound 128
+    if ne get g_hdr add pos i get g_nm i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn hdr_find_tensor nlen ulong to ulong
+  hl = get g_hlen 0
+  i = ulong 0
+  while lt i hl bound 65536
+    if eq get g_hdr i uchar 34
+      if hdr_match_nm add i ulong 1 nlen
+        qp = add add i ulong 1 nlen
+        if lt qp hl
+          if eq get g_hdr qp uchar 34
+            ret add qp ulong 1
+          end
+        end
+      end
+    end
+    i = add i ulong 1
+  end
+  ret ulong 999999
+end
+
+fn parse_u64_hdr pos ulong to ulong
+  hl = get g_hlen 0
+  v = ulong 0
+  i = pos
+  while lt i hl bound 32
+    c = get g_hdr i
+    if lt c uchar 48
+      break
+    end
+    if gt c uchar 57
+      break
+    end
+    v = add mul v ulong 10 ulong sub c uchar 48
+    i = add i ulong 1
+  end
+  ret v
+end
+
+fn find_doff_after pos ulong to ulong
+  hl = get g_hlen 0
+  i = pos
+  lim = add pos ulong 256
+  if gt lim hl
+    lim = hl
+  end
+  while lt i lim bound 256
+    if hdr_match_at i s_doff
+      ret add i len s_doff
+    end
+    i = add i ulong 1
+  end
+  ret ulong 999999
+end
+
+fn lookup_range nlen ulong exp_bytes ulong to ulong
+  p = hdr_find_tensor nlen
+  if ge p ulong 999999
+    ret ulong 18446744073709551615
+  end
+  dp = find_doff_after p
+  if ge dp ulong 999999
+    ret ulong 18446744073709551615
+  end
+  s0 = parse_u64_hdr dp
+  hl = get g_hlen 0
+  cp = dp
+  while lt cp hl bound 32
+    if eq get g_hdr cp uchar 44
+      break
+    end
+    cp = add cp ulong 1
+  end
+  if ge cp hl
+    ret ulong 18446744073709551615
+  end
+  s1 = parse_u64_hdr add cp ulong 1
+  if lt s1 s0
+    ret ulong 18446744073709551615
+  end
+  if ne sub s1 s0 exp_bytes
+    ret ulong 18446744073709551615
+  end
+  if gt add get g_dstart 0 s1 get g_fsize 0
+    ret ulong 18446744073709551615
+  end
+  ret s0
+end
+
+fn nm_set s view uchar * to ulong
+  n = len s
+  for i ulong n bound 128
+    put g_nm i get s i
+  end
+  ret n
+end
+
+fn nm_cat cur ulong s view uchar * to ulong
+  n = len s
+  for i ulong n bound 128
+    put g_nm add cur i get s i
+  end
+  ret add cur n
+end
+
+fn nm_cat_u cur ulong d ulong to ulong
+  put g_nm cur uchar add ulong 48 d
+  ret add cur ulong 1
+end
+
+fn load_raw_slab slab ulong slot ulong nlen ulong nfloats ulong to bool
+  fp = get g_fp 0
+  doff = lookup_range nlen mul nfloats ulong 4
+  if eq doff ulong 18446744073709551615
+    ret false
+  end
+  r = c_fseek fp add get g_dstart 0 doff ulong 0
+  if ne r long 0
+    ret false
+  end
+  dst = get g_top slab
+  put g_off slot dst
+  done = ulong 0
+  while lt done nfloats bound 32
+    chunk = sub nfloats done
+    if gt chunk ulong 2097152
+      chunk = ulong 2097152
+    end
+    nb = mul chunk ulong 4
+    got = c_fread ulong libptr g_io 0 8388608 nb fp
+    if ne got nb
+      ret false
+    end
+    i = ulong 0
+    while lt i chunk bound 2097152
+      w_put slab add add dst done i bitcast f32 io_u32 mul i ulong 4
+      i = add i ulong 1
+    end
+    done = add done chunk
+  end
+  put g_top slab add dst nfloats
+  ret true
+end
+
+fn load_wn_conv1d slab ulong slot ulong base_len ulong oc ulong ic ulong ks ulong to bool
+  fp = get g_fp 0
+  doff_g = lookup_range nm_cat base_len suf_wg mul oc ulong 4
+  if eq doff_g ulong 18446744073709551615
+    ret false
+  end
+  tot = mul mul oc ic ks
+  doff_v = lookup_range nm_cat base_len suf_wv mul tot ulong 4
+  if eq doff_v ulong 18446744073709551615
+    ret false
+  end
+  r = c_fseek fp add get g_dstart 0 doff_g ulong 0
+  if ne r long 0
+    ret false
+  end
+  got_g = c_fread ulong libptr g_io 0 8388608 mul oc ulong 4 fp
+  if ne got_g mul oc ulong 4
+    ret false
+  end
+  for c ulong oc bound 2048
+    put g_tmpg c bitcast f32 io_u32 mul c ulong 4
+  end
+  r = c_fseek fp add get g_dstart 0 doff_v ulong 0
+  if ne r long 0
+    ret false
+  end
+  dst = get g_top slab
+  put g_off slot dst
+  row_sz = mul ic ks
+  row_bytes = mul row_sz ulong 4
+  c = ulong 0
+  while lt c oc bound 2048
+    got = c_fread ulong libptr g_io 0 8388608 row_bytes fp
+    if ne got row_bytes
+      ret false
+    end
+    nsq = 0.0f32
+    j = ulong 0
+    while lt j row_sz bound 16384
+      v = bitcast f32 io_u32 mul j ulong 4
+      nsq = fma v v nsq
+      j = add j ulong 1
+    end
+    scale = div get g_tmpg c add fsqrt nsq 1.0e-12f32
+    co = add dst mul c row_sz
+    ii = ulong 0
+    while lt ii ic bound 2048
+      kk = ulong 0
+      while lt kk ks bound 32
+        v = bitcast f32 io_u32 mul add mul ii ks kk ulong 4
+        w_put slab add co add mul kk ic ii mul v scale
+        kk = add kk ulong 1
+      end
+      ii = add ii ulong 1
+    end
+    c = add c ulong 1
+  end
+  put g_top slab add dst tot
+  ret true
+end
+
+fn load_plain_conv1d slab ulong slot ulong nlen ulong oc ulong ic ulong ks ulong to bool
+  fp = get g_fp 0
+  tot = mul mul oc ic ks
+  doff = lookup_range nlen mul tot ulong 4
+  if eq doff ulong 18446744073709551615
+    ret false
+  end
+  r = c_fseek fp add get g_dstart 0 doff ulong 0
+  if ne r long 0
+    ret false
+  end
+  dst = get g_top slab
+  put g_off slot dst
+  row_sz = mul ic ks
+  row_bytes = mul row_sz ulong 4
+  c = ulong 0
+  while lt c oc bound 2048
+    got = c_fread ulong libptr g_io 0 8388608 row_bytes fp
+    if ne got row_bytes
+      ret false
+    end
+    co = add dst mul c row_sz
+    ii = ulong 0
+    while lt ii ic bound 2048
+      kk = ulong 0
+      while lt kk ks bound 32
+        v = bitcast f32 io_u32 mul add mul ii ks kk ulong 4
+        w_put slab add co add mul kk ic ii v
+        kk = add kk ulong 1
+      end
+      ii = add ii ulong 1
+    end
+    c = add c ulong 1
+  end
+  put g_top slab add dst tot
+  ret true
+end
+
+fn load_wn_convt1d slab ulong slot ulong base_len ulong ic ulong oc ulong ks ulong to bool
+  fp = get g_fp 0
+  doff_g = lookup_range nm_cat base_len suf_wg mul ic ulong 4
+  if eq doff_g ulong 18446744073709551615
+    ret false
+  end
+  tot = mul mul ic oc ks
+  doff_v = lookup_range nm_cat base_len suf_wv mul tot ulong 4
+  if eq doff_v ulong 18446744073709551615
+    ret false
+  end
+  r = c_fseek fp add get g_dstart 0 doff_g ulong 0
+  if ne r long 0
+    ret false
+  end
+  got_g = c_fread ulong libptr g_io 0 8388608 mul ic ulong 4 fp
+  if ne got_g mul ic ulong 4
+    ret false
+  end
+  for c ulong ic bound 2048
+    put g_tmpg c bitcast f32 io_u32 mul c ulong 4
+  end
+  r = c_fseek fp add get g_dstart 0 doff_v ulong 0
+  if ne r long 0
+    ret false
+  end
+  dst = get g_top slab
+  put g_off slot dst
+  row_sz = mul oc ks
+  row_bytes = mul row_sz ulong 4
+  ii = ulong 0
+  while lt ii ic bound 2048
+    got = c_fread ulong libptr g_io 0 8388608 row_bytes fp
+    if ne got row_bytes
+      ret false
+    end
+    nsq = 0.0f32
+    j = ulong 0
+    while lt j row_sz bound 16384
+      v = bitcast f32 io_u32 mul j ulong 4
+      nsq = fma v v nsq
+      j = add j ulong 1
+    end
+    scale = div get g_tmpg ii add fsqrt nsq 1.0e-12f32
+    oo = ulong 0
+    while lt oo oc bound 2048
+      kk = ulong 0
+      while lt kk ks bound 32
+        v = bitcast f32 io_u32 mul add mul oo ks kk ulong 4
+        w_put slab add dst add mul oo mul ks ic add mul kk ic ii mul v scale
+        kk = add kk ulong 1
+      end
+      oo = add oo ulong 1
+    end
+    ii = add ii ulong 1
+  end
+  put g_top slab add dst tot
+  ret true
+end
+
+fn load_bilstm slab ulong slot ulong blen ulong in_dim ulong to bool
+  if not load_raw_slab slab add slot ulong 0 nm_cat blen sl_wih mul ulong 1024 in_dim
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 1 nm_cat blen sl_whh ulong 262144
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 2 nm_cat blen sl_bih ulong 1024
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 3 nm_cat blen sl_bhh ulong 1024
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 4 nm_cat blen sl_wihr mul ulong 1024 in_dim
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 5 nm_cat blen sl_whhr ulong 262144
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 6 nm_cat blen sl_bihr ulong 1024
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 7 nm_cat blen sl_bhhr ulong 1024
+    ret false
+  end
+  ret true
+end
+
+fn load_adain_blk slab ulong slot ulong blen ulong cin ulong cout ulong flags ulong to bool
+  if not load_wn_conv1d slab add slot ulong 0 nm_cat blen s_c1 cout cin ulong 3
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 1 nm_cat nm_cat blen s_c1 suf_b cout
+    ret false
+  end
+  if not load_wn_conv1d slab add slot ulong 2 nm_cat blen s_c2 cout cout ulong 3
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 3 nm_cat nm_cat blen s_c2 suf_b cout
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 4 nm_cat blen s_n1w mul mul cin ulong 2 ulong 128
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 5 nm_cat blen s_n1b mul cin ulong 2
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 6 nm_cat blen s_n2w mul mul cout ulong 2 ulong 128
+    ret false
+  end
+  if not load_raw_slab slab add slot ulong 7 nm_cat blen s_n2b mul cout ulong 2
+    ret false
+  end
+  if ne and flags ulong 1 ulong 0
+    if not load_wn_conv1d slab add slot ulong 8 nm_cat blen s_c11 cout cin ulong 1
+      ret false
+    end
+  end
+  if ne and flags ulong 2 ulong 0
+    if not load_wn_convt1d slab add slot ulong 9 nm_cat blen s_pl cin ulong 1 ulong 3
+      ret false
+    end
+    if not load_raw_slab slab add slot ulong 10 nm_cat nm_cat blen s_pl suf_b cin
+      ret false
+    end
+  end
+  ret true
+end
+
+fn load_resblock1 slab ulong slot ulong blen ulong ch ulong ks ulong to bool
+  for d ulong 3
+    sb = add slot mul d ulong 10
+    l1 = nm_cat_u nm_cat blen s_convs1 d
+    if not load_wn_conv1d slab add sb ulong 0 l1 ch ch ks
+      ret false
+    end
+    if not load_raw_slab slab add sb ulong 1 nm_cat l1 suf_b ch
+      ret false
+    end
+    l2 = nm_cat_u nm_cat blen s_convs2 d
+    if not load_wn_conv1d slab add sb ulong 2 l2 ch ch ks
+      ret false
+    end
+    if not load_raw_slab slab add sb ulong 3 nm_cat l2 suf_b ch
+      ret false
+    end
+    la1 = nm_cat_u nm_cat blen s_ad1 d
+    if not load_raw_slab slab add sb ulong 4 nm_cat la1 tp_fcw mul mul ch ulong 2 ulong 128
+      ret false
+    end
+    if not load_raw_slab slab add sb ulong 5 nm_cat la1 tp_fcb mul ch ulong 2
+      ret false
+    end
+    la2 = nm_cat_u nm_cat blen s_ad2 d
+    if not load_raw_slab slab add sb ulong 6 nm_cat la2 tp_fcw mul mul ch ulong 2 ulong 128
+      ret false
+    end
+    if not load_raw_slab slab add sb ulong 7 nm_cat la2 tp_fcb mul ch ulong 2
+      ret false
+    end
+    if not load_raw_slab slab add sb ulong 8 nm_cat_u nm_cat blen s_al1 d ch
+      ret false
+    end
+    if not load_raw_slab slab add sb ulong 9 nm_cat_u nm_cat blen s_al2 d ch
+      ret false
+    end
+  end
+  ret true
+end
+
+fn load_kokoro_bert_te to bool
+  if not load_raw_slab ulong 0 ulong 0 nm_set tb_we ulong 22784
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 1 nm_set tb_pe ulong 65536
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 2 nm_set tb_te ulong 256
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 3 nm_set tb_lnw ulong 128
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 4 nm_set tb_lnb ulong 128
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 5 nm_set tb_mw ulong 98304
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 6 nm_set tb_mb ulong 768
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 7 nm_set tb_qw ulong 589824
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 8 nm_set tb_qb ulong 768
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 9 nm_set tb_kw ulong 589824
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 10 nm_set tb_kb ulong 768
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 11 nm_set tb_vw ulong 589824
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 12 nm_set tb_vb ulong 768
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 13 nm_set tb_dw ulong 589824
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 14 nm_set tb_db ulong 768
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 15 nm_set tb_alnw ulong 768
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 16 nm_set tb_alnb ulong 768
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 17 nm_set tb_fw ulong 1572864
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 18 nm_set tb_fb ulong 2048
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 19 nm_set tb_fow ulong 1572864
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 20 nm_set tb_fob ulong 768
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 21 nm_set tb_flnw ulong 768
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 22 nm_set tb_flnb ulong 768
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 23 nm_set tb_bew ulong 393216
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 24 nm_set tb_beb ulong 512
+    ret false
+  end
+  if not load_raw_slab ulong 0 ulong 26 nm_set tt_emb ulong 91136
+    ret false
+  end
+  for k ulong 3
+    sb = add ulong 27 mul k ulong 4
+    bl = nm_cat_u nm_set tt_cnn k
+    if not load_wn_conv1d ulong 0 add sb ulong 0 nm_cat bl tt_c0 ulong 512 ulong 512 ulong 5
+      ret false
+    end
+    if not load_raw_slab ulong 0 add sb ulong 1 nm_cat nm_cat bl tt_c0 suf_b ulong 512
+      ret false
+    end
+    if not load_raw_slab ulong 0 add sb ulong 2 nm_cat bl tt_g ulong 512
+      ret false
+    end
+    if not load_raw_slab ulong 0 add sb ulong 3 nm_cat bl tt_bt ulong 512
+      ret false
+    end
+  end
+  ret load_bilstm ulong 0 ulong 39 nm_set tt_lstm ulong 512
+end
+
+fn load_kokoro_pred to bool
+  for k ulong 3
+    sb = add ulong 50 mul k ulong 10
+    bl = nm_cat_u nm_set tp_te mul k ulong 2
+    if not load_bilstm ulong 1 sb bl ulong 640
+      ret false
+    end
+    bl2 = nm_cat_u nm_set tp_te add mul k ulong 2 ulong 1
+    if not load_raw_slab ulong 1 add sb ulong 8 nm_cat bl2 tp_fcw ulong 131072
+      ret false
+    end
+    if not load_raw_slab ulong 1 add sb ulong 9 nm_cat bl2 tp_fcb ulong 1024
+      ret false
+    end
+  end
+  if not load_bilstm ulong 1 ulong 80 nm_set tp_lstm ulong 640
+    ret false
+  end
+  if not load_raw_slab ulong 1 ulong 88 nm_set tp_dpw ulong 25600
+    ret false
+  end
+  if not load_raw_slab ulong 1 ulong 89 nm_set tp_dpb ulong 50
+    ret false
+  end
+  if not load_bilstm ulong 1 ulong 90 nm_set tp_sh ulong 640
+    ret false
+  end
+  if not load_adain_blk ulong 1 ulong 98 nm_cat_u nm_set tp_f0 ulong 0 ulong 512 ulong 512 ulong 0
+    ret false
+  end
+  if not load_adain_blk ulong 1 ulong 109 nm_cat_u nm_set tp_f0 ulong 1 ulong 512 ulong 256 ulong 3
+    ret false
+  end
+  if not load_adain_blk ulong 1 ulong 120 nm_cat_u nm_set tp_f0 ulong 2 ulong 256 ulong 256 ulong 0
+    ret false
+  end
+  if not load_raw_slab ulong 1 ulong 131 nm_set tp_f0pw ulong 256
+    ret false
+  end
+  if not load_raw_slab ulong 1 ulong 132 nm_set tp_f0pb ulong 1
+    ret false
+  end
+  if not load_adain_blk ulong 1 ulong 133 nm_cat_u nm_set tp_n ulong 0 ulong 512 ulong 512 ulong 0
+    ret false
+  end
+  if not load_adain_blk ulong 1 ulong 144 nm_cat_u nm_set tp_n ulong 1 ulong 512 ulong 256 ulong 3
+    ret false
+  end
+  if not load_adain_blk ulong 1 ulong 155 nm_cat_u nm_set tp_n ulong 2 ulong 256 ulong 256 ulong 0
+    ret false
+  end
+  if not load_raw_slab ulong 1 ulong 166 nm_set tp_npw ulong 256
+    ret false
+  end
+  ret load_raw_slab ulong 1 ulong 167 nm_set tp_npb ulong 1
+end
+
+fn load_kokoro_dec_gen to bool
+  if not load_adain_blk ulong 2 ulong 170 nm_cat_u nm_set td_dec ulong 0 ulong 1090 ulong 1024 ulong 1
+    ret false
+  end
+  if not load_adain_blk ulong 2 ulong 181 nm_cat_u nm_set td_dec ulong 1 ulong 1090 ulong 1024 ulong 1
+    ret false
+  end
+  if not load_adain_blk ulong 3 ulong 192 nm_cat_u nm_set td_dec ulong 2 ulong 1090 ulong 1024 ulong 1
+    ret false
+  end
+  if not load_adain_blk ulong 3 ulong 203 nm_cat_u nm_set td_dec ulong 3 ulong 1090 ulong 512 ulong 3
+    ret false
+  end
+  if not load_wn_conv1d ulong 3 ulong 214 nm_set td_f0c ulong 1 ulong 1 ulong 3
+    ret false
+  end
+  if not load_raw_slab ulong 3 ulong 215 nm_cat nm_set td_f0c suf_b ulong 1
+    ret false
+  end
+  if not load_wn_conv1d ulong 3 ulong 216 nm_set td_nc ulong 1 ulong 1 ulong 3
+    ret false
+  end
+  if not load_raw_slab ulong 3 ulong 217 nm_cat nm_set td_nc suf_b ulong 1
+    ret false
+  end
+  if not load_wn_conv1d ulong 3 ulong 218 nm_set td_asr ulong 64 ulong 512 ulong 1
+    ret false
+  end
+  if not load_raw_slab ulong 3 ulong 219 nm_cat nm_set td_asr suf_b ulong 64
+    ret false
+  end
+  if not load_adain_blk ulong 4 ulong 222 nm_set td_enc ulong 514 ulong 1024 ulong 1
+    ret false
+  end
+  if not load_wn_convt1d ulong 4 ulong 233 nm_cat_u nm_set tg_ups ulong 0 ulong 512 ulong 256 ulong 20
+    ret false
+  end
+  if not load_raw_slab ulong 4 ulong 234 nm_cat nm_cat_u nm_set tg_ups ulong 0 suf_b ulong 256
+    ret false
+  end
+  if not load_wn_convt1d ulong 4 ulong 235 nm_cat_u nm_set tg_ups ulong 1 ulong 256 ulong 128 ulong 12
+    ret false
+  end
+  if not load_raw_slab ulong 4 ulong 236 nm_cat nm_cat_u nm_set tg_ups ulong 1 suf_b ulong 128
+    ret false
+  end
+  if not load_plain_conv1d ulong 4 ulong 237 nm_cat nm_cat_u nm_set tg_nc ulong 0 suf_w ulong 256 ulong 22 ulong 12
+    ret false
+  end
+  if not load_raw_slab ulong 4 ulong 238 nm_cat nm_cat_u nm_set tg_nc ulong 0 suf_b ulong 256
+    ret false
+  end
+  if not load_plain_conv1d ulong 4 ulong 239 nm_cat nm_cat_u nm_set tg_nc ulong 1 suf_w ulong 128 ulong 22 ulong 1
+    ret false
+  end
+  if not load_raw_slab ulong 4 ulong 240 nm_cat nm_cat_u nm_set tg_nc ulong 1 suf_b ulong 128
+    ret false
+  end
+  if not load_raw_slab ulong 4 ulong 241 nm_set tg_msw ulong 9
+    ret false
+  end
+  if not load_raw_slab ulong 4 ulong 242 nm_set tg_msb ulong 1
+    ret false
+  end
+  if not load_wn_conv1d ulong 4 ulong 243 nm_set tg_cp ulong 22 ulong 128 ulong 7
+    ret false
+  end
+  if not load_raw_slab ulong 4 ulong 244 nm_cat nm_set tg_cp suf_b ulong 22
+    ret false
+  end
+  if not load_resblock1 ulong 4 ulong 246 nm_cat_u nm_set tg_nr ulong 0 ulong 256 ulong 7
+    ret false
+  end
+  if not load_resblock1 ulong 4 ulong 276 nm_cat_u nm_set tg_nr ulong 1 ulong 128 ulong 11
+    ret false
+  end
+  if not load_resblock1 ulong 5 ulong 320 nm_cat_u nm_set tg_rb ulong 0 ulong 256 ulong 3
+    ret false
+  end
+  if not load_resblock1 ulong 5 ulong 350 nm_cat_u nm_set tg_rb ulong 1 ulong 256 ulong 7
+    ret false
+  end
+  if not load_resblock1 ulong 5 ulong 380 nm_cat_u nm_set tg_rb ulong 2 ulong 256 ulong 11
+    ret false
+  end
+  if not load_resblock1 ulong 5 ulong 410 nm_cat_u nm_set tg_rb ulong 3 ulong 128 ulong 3
+    ret false
+  end
+  if not load_resblock1 ulong 5 ulong 440 nm_cat_u nm_set tg_rb ulong 4 ulong 128 ulong 7
+    ret false
+  end
+  ret load_resblock1 ulong 5 ulong 470 nm_cat_u nm_set tg_rb ulong 5 ulong 128 ulong 11
+end
+
+fn load_voice_pack ps_len ulong check_only bool to bool
+  dn = get g_dlen 0
+  for i ulong dn bound 1024
+    put g_path i get g_dir i
+  end
+  pos = dn
+  pn = len s_vpre
+  for i ulong pn bound 32
+    put g_path add pos i get s_vpre i
+  end
+  pos = add pos pn
+  vn = get g_vslen 0
+  for i ulong vn bound 64
+    put g_path add pos i get g_vsel i
+  end
+  pos = add pos vn
+  sn = len s_vsuf
+  for i ulong sn bound 32
+    put g_path add pos i get s_vsuf i
+  end
+  put g_path add pos sn uchar 0
+  fp = c_fopen ulong libptr g_path 0 2048 s_rb
+  if eq fp ulong 0
+    ret false
+  end
+  r = c_fseek fp ulong 0 ulong 2
+  fsz = c_ftell fp
+  r = c_fseek fp ulong 0 ulong 0
+  if lt fsz long 522300
+    c_fclose fp
+    ret false
+  end
+  g8 = c_fread ulong libptr g_io 0 8388608 ulong 8 fp
+  if ne g8 ulong 8
+    c_fclose fp
+    ret false
+  end
+  hl = io_u64 ulong 0
+  if eq hl ulong 0
+    c_fclose fp
+    ret false
+  end
+  if gt hl ulong 4096
+    c_fclose fp
+    ret false
+  end
+  if gt add add ulong 8 hl ulong 522240 ulong fsz
+    c_fclose fp
+    ret false
+  end
+  if check_only
+    c_fclose fp
+    ret true
+  end
+  row = ulong 0
+  if gt ps_len ulong 0
+    row = sub ps_len ulong 1
+  end
+  if gt row ulong 509
+    row = ulong 509
+  end
+  r = c_fseek fp add add ulong 8 hl mul row ulong 1024 ulong 0
+  got = c_fread ulong libptr g_io 0 8388608 ulong 1024 fp
+  c_fclose fp
+  if ne got ulong 1024
+    ret false
+  end
+  for i ulong 256
+    put g_ref_s i bitcast f32 io_u32 mul i ulong 4
+  end
+  ret true
+end
+
+fn load_kokoro_weights check_only bool to bool
+  build_subpath s_mfile
+  fp = c_fopen ulong libptr g_path 0 2048 s_rb
+  if eq fp ulong 0
+    ret false
+  end
+  put g_fp 0 fp
+  r = c_fseek fp ulong 0 ulong 2
+  fsz = c_ftell fp
+  r = c_fseek fp ulong 0 ulong 0
+  if lt fsz long 320000000
+    c_fclose fp
+    ret false
+  end
+  put g_fsize 0 ulong fsz
+  g8 = c_fread ulong libptr g_io 0 8388608 ulong 8 fp
+  if ne g8 ulong 8
+    c_fclose fp
+    ret false
+  end
+  hl = io_u64 ulong 0
+  if eq hl ulong 0
+    c_fclose fp
+    ret false
+  end
+  if gt hl ulong 65500
+    c_fclose fp
+    ret false
+  end
+  gh = c_fread ulong libptr g_hdr 0 65536 hl fp
+  if ne gh hl
+    c_fclose fp
+    ret false
+  end
+  put g_hlen 0 hl
+  put g_dstart 0 add ulong 8 hl
+  if eq lookup_range nm_set tb_we ulong 91136 ulong 18446744073709551615
+    c_fclose fp
+    ret false
+  end
+  if eq lookup_range nm_set tg_msw ulong 36 ulong 18446744073709551615
+    c_fclose fp
+    ret false
+  end
+  if check_only
+    c_fclose fp
+    ret true
+  end
+  for s ulong 6
+    put g_top s ulong 0
+  end
+  if not load_kokoro_bert_te
+    c_fclose fp
+    ret false
+  end
+  if not load_kokoro_pred
+    c_fclose fp
+    ret false
+  end
+  if not load_kokoro_dec_gen
+    c_fclose fp
+    ret false
+  end
+  c_fclose fp
+  ret true
+end
+
+note ---- Stage 1: ALBERT (PLBERT) ----
+
+fn bert_embed T ulong to void
+  emb = new f32 128 0.0f32
+  we = get g_off 0
+  pe = get g_off 1
+  te = get g_off 2
+  lnw = get g_off 3
+  lnb = get g_off 4
+  mw = get g_off 5
+  mb = get g_off 6
+  t = ulong 0
+  while lt t T bound 512
+    tok = get g_toks t
+    s = 0.0f32
+    for c ulong 128
+      v = add add get g_wb add we add mul tok ulong 128 c get g_wb add pe add mul t ulong 128 c get g_wb add te c
+      put emb c v
+      s = add s v
+    end
+    mu = mul s 0.0078125f32
+    va = 0.0f32
+    for c ulong 128
+      d = sub get emb c mu
+      va = fma d d va
+    end
+    inv = div 1.0f32 fsqrt add mul va 0.0078125f32 1.0e-12f32
+    for c ulong 128
+      put emb c fma mul sub get emb c mu inv get g_wb add lnw c get g_wb add lnb c
+    end
+    toff = mul t ulong 768
+    for o ulong 768
+      wo = add mw mul o ulong 128
+      acc = get g_wb add mb o
+      for c ulong 128
+        acc = fma get emb c get g_wb add wo c acc
+      end
+      put g_b0 add toff o acc
+    end
+    t = add t ulong 1
+  end
+end
+
+fn bert_qkv T ulong to void
+  qw = get g_off 7
+  qb = get g_off 8
+  kw = get g_off 9
+  kb = get g_off 10
+  vw = get g_off 11
+  vb = get g_off 12
+  t = ulong 0
+  while lt t T bound 512
+    toff = mul t ulong 768
+    for o ulong 768
+      wo_q = add qw mul o ulong 768
+      wo_k = add kw mul o ulong 768
+      wo_v = add vw mul o ulong 768
+      sq = get g_wb add qb o
+      sk = get g_wb add kb o
+      sv = get g_wb add vb o
+      for k ulong 768
+        x = get g_b0 add toff k
+        sq = fma x get g_wb add wo_q k sq
+        sk = fma x get g_wb add wo_k k sk
+        sv = fma x get g_wb add wo_v k sv
+      end
+      put g_bq add toff o sq
+      put g_bk add toff o sk
+      put g_bv add toff o sv
+    end
+    t = add t ulong 1
+  end
+end
+
+fn bert_attn T ulong to void
+  sc = new f32 512 0.0f32
+  t = ulong 0
+  while lt t T bound 512
+    toff = mul t ulong 768
+    for h ulong 12
+      ho = mul h ulong 64
+      qi = add toff ho
+      mx = -1.0e30f32
+      j = ulong 0
+      while lt j T bound 512
+        kj = add mul j ulong 768 ho
+        dp = 0.0f32
+        for k ulong 64
+          dp = fma get g_bq add qi k get g_bk add kj k dp
+        end
+        dp = mul dp 0.125f32
+        if gt dp mx
+          mx = dp
+        end
+        put sc j dp
+        j = add j ulong 1
+      end
+      es = 0.0f32
+      j = ulong 0
+      while lt j T bound 512
+        ev = fast_exp sub get sc j mx
+        put sc j ev
+        es = add es ev
+        j = add j ulong 1
+      end
+      invs = div 1.0f32 es
+      for d ulong 64
+        put g_b1 add qi d 0.0f32
+      end
+      j = ulong 0
+      while lt j T bound 512
+        wt = mul get sc j invs
+        vj = add mul j ulong 768 ho
+        for d ulong 64
+          put g_b1 add qi d fma wt get g_bv add vj d get g_b1 add qi d
+        end
+        j = add j ulong 1
+      end
+    end
+    t = add t ulong 1
+  end
+end
+
+fn bert_ln_row toff ulong woff ulong boff ulong to void
+  s = 0.0f32
+  for o ulong 768
+    s = add s get g_b0 add toff o
+  end
+  mu = div s 768.0f32
+  va = 0.0f32
+  for o ulong 768
+    d = sub get g_b0 add toff o mu
+    va = fma d d va
+  end
+  inv = div 1.0f32 fsqrt add div va 768.0f32 1.0e-12f32
+  for o ulong 768
+    put g_b0 add toff o fma mul sub get g_b0 add toff o mu inv get g_wb add woff o get g_wb add boff o
+  end
+end
+
+fn bert_post_ffn T ulong to void
+  mid = new f32 2048 0.0f32
+  t = ulong 0
+  while lt t T bound 512
+    toff = mul t ulong 768
+    for o ulong 768
+      wo = add get g_off 13 mul o ulong 768
+      acc = get g_wb add get g_off 14 o
+      for k ulong 768
+        acc = fma get g_b1 add toff k get g_wb add wo k acc
+      end
+      put g_b0 add toff o add get g_b0 add toff o acc
+    end
+    bert_ln_row toff get g_off 15 get g_off 16
+    for o ulong 2048
+      wo = add get g_off 17 mul o ulong 768
+      acc = get g_wb add get g_off 18 o
+      for k ulong 768
+        acc = fma get g_b0 add toff k get g_wb add wo k acc
+      end
+      put mid o fast_gelu acc
+    end
+    for o ulong 768
+      wo = add get g_off 19 mul o ulong 2048
+      acc = get g_wb add get g_off 20 o
+      for k ulong 2048
+        acc = fma get mid k get g_wb add wo k acc
+      end
+      put g_b0 add toff o add get g_b0 add toff o acc
+    end
+    bert_ln_row toff get g_off 21 get g_off 22
+    t = add t ulong 1
+  end
+end
+
+fn run_bert_and_enc to void
+  T = get g_ntoks 0
+  bert_embed T
+  for lyr ulong 12
+    bert_qkv T
+    bert_attn T
+    bert_post_ffn T
+  end
+  bew = get g_off 23
+  beb = get g_off 24
+  t = ulong 0
+  while lt t T bound 512
+    toff = mul t ulong 768
+    doff = mul t ulong 512
+    for o ulong 512
+      wo = add bew mul o ulong 768
+      acc = get g_wb add beb o
+      for k ulong 768
+        acc = fma get g_b0 add toff k get g_wb add wo k acc
+      end
+      put g_den add doff o acc
+    end
+    t = add t ulong 1
+  end
+end
+
+note ---- BiLSTM ----
+
+fn run_bilstm_dir slab ulong slot ulong T ulong in_d ulong rev bool to void
+  h = new f32 256 0.0f32
+  cs = new f32 256 0.0f32
+  gt_buf = new f32 1024 0.0f32
+  wih = get g_off slot
+  whh = get g_off add slot ulong 1
+  bih = get g_off add slot ulong 2
+  bhh = get g_off add slot ulong 3
+  step = ulong 0
+  while lt step T bound 512
+    t = step
+    if rev
+      t = sub sub T ulong 1 step
+    end
+    xo = mul t in_d
+    for g ulong 1024
+      acc = add w_get slab add bih g w_get slab add bhh g
+      wi = add wih mul g in_d
+      k = ulong 0
+      while lt k in_d bound 640
+        acc = fma get g_x0 add xo k w_get slab add wi k acc
+        k = add k ulong 1
+      end
+      wh = add whh mul g ulong 256
+      for k2 ulong 256
+        acc = fma get h k2 w_get slab add wh k2 acc
+      end
+      put gt_buf g acc
+    end
+    oo = mul t ulong 512
+    if rev
+      oo = add oo ulong 256
+    end
+    for j ulong 256
+      ig = fast_sig get gt_buf j
+      fg = fast_sig get gt_buf add j ulong 256
+      gg = fast_tanh get gt_buf add j ulong 512
+      og = fast_sig get gt_buf add j ulong 768
+      cn = fma fg get cs j mul ig gg
+      hn = mul og fast_tanh cn
+      put cs j cn
+      put h j hn
+      put g_x1 add oo j hn
+    end
+    step = add step ulong 1
+  end
+end
+
+fn run_bilstm slab ulong slot ulong T ulong in_d ulong to void
+  run_bilstm_dir slab slot T in_d false
+  run_bilstm_dir slab add slot ulong 4 T in_d true
+end
+
+note ---- Parallel Conv1d & ConvTranspose1d (using packed g_cp[0..10]) ----
+
+fn conv1d_fast_wg t0 ulong t1 ulong to void
+  wo0 = get g_off get g_cp 1
+  bo0 = get g_off get g_cp 2
+  T = get g_cp 3
+  ic = get g_cp 4
+  oc = get g_cp 5
+  ks = get g_cp 6
+  dil = get g_cp 7
+  pad = get g_cp 8
+  r_sz = mul ic ks
+  t = t0
+  while lt add t ulong 3 t1 bound 12000
+    to0 = mul t oc
+    to1 = add to0 oc
+    to2 = add to1 oc
+    to3 = add to2 oc
+    c = ulong 0
+    while lt c oc bound 256
+      bv = get g_wg add bo0 c
+      s0 = bv
+      s1 = bv
+      s2 = bv
+      s3 = bv
+      cw = add wo0 mul c r_sz
+      kk = ulong 0
+      while lt kk ks bound 16
+        kw = add cw mul kk ic
+        it0 = sub add t mul kk dil pad
+        it1 = add it0 ulong 1
+        it2 = add it0 ulong 2
+        it3 = add it0 ulong 3
+        all_in = false
+        if lt it0 T
+          if lt it3 T
+            all_in = true
+          end
+        end
+        if all_in
+          x0o = mul it0 ic
+          x1o = add x0o ic
+          x2o = add x1o ic
+          x3o = add x2o ic
+          ii = ulong 0
+          while lt ii ic bound 256
+            wv = get g_wg add kw ii
+            s0 = fma get g_x0 add x0o ii wv s0
+            s1 = fma get g_x0 add x1o ii wv s1
+            s2 = fma get g_x0 add x2o ii wv s2
+            s3 = fma get g_x0 add x3o ii wv s3
+            ii = add ii ulong 1
+          end
+        else
+          ok0 = lt it0 T
+          ok1 = lt it1 T
+          ok2 = lt it2 T
+          ok3 = lt it3 T
+          x0o = mul it0 ic
+          x1o = mul it1 ic
+          x2o = mul it2 ic
+          x3o = mul it3 ic
+          ii = ulong 0
+          while lt ii ic bound 256
+            wv = get g_wg add kw ii
+            if ok0
+              s0 = fma get g_x0 add x0o ii wv s0
+            end
+            if ok1
+              s1 = fma get g_x0 add x1o ii wv s1
+            end
+            if ok2
+              s2 = fma get g_x0 add x2o ii wv s2
+            end
+            if ok3
+              s3 = fma get g_x0 add x3o ii wv s3
+            end
+            ii = add ii ulong 1
+          end
+        end
+        kk = add kk ulong 1
+      end
+      put g_x1 add to0 c s0
+      put g_x1 add to1 c s1
+      put g_x1 add to2 c s2
+      put g_x1 add to3 c s3
+      c = add c ulong 1
+    end
+    t = add t ulong 4
+  end
+  while lt t t1 bound 4
+    to0 = mul t oc
+    c = ulong 0
+    while lt c oc bound 256
+      s0 = get g_wg add bo0 c
+      cw = add wo0 mul c r_sz
+      kk = ulong 0
+      while lt kk ks bound 16
+        it0 = sub add t mul kk dil pad
+        if lt it0 T
+          kw = add cw mul kk ic
+          x0o = mul it0 ic
+          ii = ulong 0
+          while lt ii ic bound 256
+            s0 = fma get g_x0 add x0o ii get g_wg add kw ii s0
+            ii = add ii ulong 1
+          end
+        end
+        kk = add kk ulong 1
+      end
+      put g_x1 add to0 c s0
+      c = add c ulong 1
+    end
+    t = add t ulong 1
+  end
+end
+
+fn conv1d_fast_wd2 t0 ulong t1 ulong to void
+  wo0 = get g_off get g_cp 1
+  bo0 = get g_off get g_cp 2
+  T = get g_cp 3
+  ic = get g_cp 4
+  oc = get g_cp 5
+  ks = get g_cp 6
+  dil = get g_cp 7
+  pad = get g_cp 8
+  r_sz = mul ic ks
+  t = t0
+  while lt add t ulong 3 t1 bound 12000
+    to0 = mul t oc
+    to1 = add to0 oc
+    to2 = add to1 oc
+    to3 = add to2 oc
+    c = ulong 0
+    while lt c oc bound 256
+      bv = get g_wd2 add bo0 c
+      s0 = bv
+      s1 = bv
+      s2 = bv
+      s3 = bv
+      cw = add wo0 mul c r_sz
+      kk = ulong 0
+      while lt kk ks bound 16
+        kw = add cw mul kk ic
+        it0 = sub add t mul kk dil pad
+        it1 = add it0 ulong 1
+        it2 = add it0 ulong 2
+        it3 = add it0 ulong 3
+        all_in = false
+        if lt it0 T
+          if lt it3 T
+            all_in = true
+          end
+        end
+        if all_in
+          x0o = mul it0 ic
+          x1o = add x0o ic
+          x2o = add x1o ic
+          x3o = add x2o ic
+          ii = ulong 0
+          while lt ii ic bound 256
+            wv = get g_wd2 add kw ii
+            s0 = fma get g_x0 add x0o ii wv s0
+            s1 = fma get g_x0 add x1o ii wv s1
+            s2 = fma get g_x0 add x2o ii wv s2
+            s3 = fma get g_x0 add x3o ii wv s3
+            ii = add ii ulong 1
+          end
+        else
+          ok0 = lt it0 T
+          ok1 = lt it1 T
+          ok2 = lt it2 T
+          ok3 = lt it3 T
+          x0o = mul it0 ic
+          x1o = mul it1 ic
+          x2o = mul it2 ic
+          x3o = mul it3 ic
+          ii = ulong 0
+          while lt ii ic bound 256
+            wv = get g_wd2 add kw ii
+            if ok0
+              s0 = fma get g_x0 add x0o ii wv s0
+            end
+            if ok1
+              s1 = fma get g_x0 add x1o ii wv s1
+            end
+            if ok2
+              s2 = fma get g_x0 add x2o ii wv s2
+            end
+            if ok3
+              s3 = fma get g_x0 add x3o ii wv s3
+            end
+            ii = add ii ulong 1
+          end
+        end
+        kk = add kk ulong 1
+      end
+      put g_x1 add to0 c s0
+      put g_x1 add to1 c s1
+      put g_x1 add to2 c s2
+      put g_x1 add to3 c s3
+      c = add c ulong 1
+    end
+    t = add t ulong 4
+  end
+  while lt t t1 bound 4
+    to0 = mul t oc
+    c = ulong 0
+    while lt c oc bound 256
+      s0 = get g_wd2 add bo0 c
+      cw = add wo0 mul c r_sz
+      kk = ulong 0
+      while lt kk ks bound 16
+        it0 = sub add t mul kk dil pad
+        if lt it0 T
+          kw = add cw mul kk ic
+          x0o = mul it0 ic
+          ii = ulong 0
+          while lt ii ic bound 256
+            s0 = fma get g_x0 add x0o ii get g_wd2 add kw ii s0
+            ii = add ii ulong 1
+          end
+        end
+        kk = add kk ulong 1
+      end
+      put g_x1 add to0 c s0
+      c = add c ulong 1
+    end
+    t = add t ulong 1
+  end
+end
+
+fn conv1d_rows t0 ulong t1 ulong to void
+  slab = get g_cp 0
+  if eq slab ulong 5
+    conv1d_fast_wg t0 t1
+    ret
+  end
+  if eq slab ulong 4
+    if eq get g_cp 9 ulong 1
+      if le get g_cp 4 ulong 256
+        if le get g_cp 5 ulong 256
+          if ne get g_cp 2 ulong 999
+            conv1d_fast_wd2 t0 t1
+            ret
+          end
+        end
+      end
+    end
+  end
+  wo0 = get g_off get g_cp 1
+  bslot = get g_cp 2
+  T = get g_cp 3
+  ic = get g_cp 4
+  oc = get g_cp 5
+  ks = get g_cp 6
+  dil = get g_cp 7
+  pad = get g_cp 8
+  strd = get g_cp 9
+  has_b = ne bslot ulong 999
+  bo0 = ulong 0
+  if has_b
+    bo0 = get g_off bslot
+  end
+  r_sz = mul ic ks
+  t = t0
+  while lt t t1 bound 40000
+    if lt add t ulong 3 t1
+      to0 = mul t oc
+      to1 = add to0 oc
+      to2 = add to1 oc
+      to3 = add to2 oc
+      c = ulong 0
+      while lt c oc bound 1024
+        bv = 0.0f32
+        if has_b
+          bv = w_get slab add bo0 c
+        end
+        s0 = bv
+        s1 = bv
+        s2 = bv
+        s3 = bv
+        cw = add wo0 mul c r_sz
+        kk = ulong 0
+        while lt kk ks bound 16
+          kw = add cw mul kk ic
+          it0 = sub add mul t strd mul kk dil pad
+          it1 = sub add mul add t ulong 1 strd mul kk dil pad
+          it2 = sub add mul add t ulong 2 strd mul kk dil pad
+          it3 = sub add mul add t ulong 3 strd mul kk dil pad
+          ok0 = lt it0 T
+          ok1 = lt it1 T
+          ok2 = lt it2 T
+          ok3 = lt it3 T
+          x0o = mul it0 ic
+          x1o = mul it1 ic
+          x2o = mul it2 ic
+          x3o = mul it3 ic
+          ii = ulong 0
+          while lt ii ic bound 1200
+            wv = w_get slab add kw ii
+            if ok0
+              s0 = fma get g_x0 add x0o ii wv s0
+            end
+            if ok1
+              s1 = fma get g_x0 add x1o ii wv s1
+            end
+            if ok2
+              s2 = fma get g_x0 add x2o ii wv s2
+            end
+            if ok3
+              s3 = fma get g_x0 add x3o ii wv s3
+            end
+            ii = add ii ulong 1
+          end
+          kk = add kk ulong 1
+        end
+        put g_x1 add to0 c s0
+        put g_x1 add to1 c s1
+        put g_x1 add to2 c s2
+        put g_x1 add to3 c s3
+        c = add c ulong 1
+      end
+      t = add t ulong 4
+      continue
+    end
+    to0 = mul t oc
+    c = ulong 0
+    while lt c oc bound 1024
+      s0 = 0.0f32
+      if has_b
+        s0 = w_get slab add bo0 c
+      end
+      cw = add wo0 mul c r_sz
+      kk = ulong 0
+      while lt kk ks bound 16
+        it0 = sub add mul t strd mul kk dil pad
+        if lt it0 T
+          kw = add cw mul kk ic
+          x0o = mul it0 ic
+          ii = ulong 0
+          while lt ii ic bound 1200
+            s0 = fma get g_x0 add x0o ii w_get slab add kw ii s0
+            ii = add ii ulong 1
+          end
+        end
+        kk = add kk ulong 1
+      end
+      put g_x1 add to0 c s0
+      c = add c ulong 1
+    end
+    t = add t ulong 1
+  end
+end
+
+fn convt1d_rows t0 ulong t1 ulong to void
+  slab = get g_cp 0
+  wo0 = get g_off get g_cp 1
+  bo0 = get g_off get g_cp 2
+  T_in = get g_cp 3
+  ic = get g_cp 4
+  oc = get g_cp 5
+  ks = get g_cp 6
+  pad = get g_cp 8
+  strd = get g_cp 9
+  r_sz = mul ks ic
+  ot = t0
+  while lt ot t1 bound 40000
+    oo = mul ot oc
+    c = ulong 0
+    while lt c oc bound 256
+      acc = w_get slab add bo0 c
+      cw = add wo0 mul c r_sz
+      kk = ulong 0
+      while lt kk ks bound 24
+        num = add ot pad
+        if ge num kk
+          diff = sub num kk
+          if eq rem diff strd ulong 0
+            it = div diff strd
+            if lt it T_in
+              xo = mul it ic
+              kw = add cw mul kk ic
+              ii = ulong 0
+              while lt ii ic bound 512
+                acc = fma get g_x0 add xo ii get g_wd2 add kw ii acc
+                ii = add ii ulong 1
+              end
+            end
+          end
+        end
+        kk = add kk ulong 1
+      end
+      put g_x1 add oo c acc
+      c = add c ulong 1
+    end
+    ot = add ot ulong 1
+  end
+end
+
+fn pack_x1 off ulong cnt ulong to void
+  i = ulong 0
+  while lt i cnt bound 2097152
+    u = bitcast uint get g_x1 add off i
+    bo = mul i ulong 4
+    put g_io bo uchar and u uint 255
+    put g_io add bo ulong 1 uchar and shr u uint 8 uint 255
+    put g_io add bo ulong 2 uchar and shr u uint 16 uint 255
+    put g_io add bo ulong 3 uchar and shr u uint 24 uint 255
+    i = add i ulong 1
+  end
+end
+
+fn unpack_x1 off ulong cnt ulong to void
+  i = ulong 0
+  while lt i cnt bound 2097152
+    put g_x1 add off i bitcast f32 io_u32 mul i ulong 4
+    i = add i ulong 1
+  end
+end
+
+fn run_conv_par is_tr bool to void
+  pids = new ulong 8 ulong 0
+  oc = get g_cp 5
+  ic = get g_cp 4
+  ks = get g_cp 6
+  out_T = get g_cp 10
+  if not is_tr
+    if lt mul out_T mul oc mul ic ks ulong 4000000
+      conv1d_rows ulong 0 out_T
+      ret
+    end
+    if lt out_T ulong 32
+      conv1d_rows ulong 0 out_T
+      ret
+    end
+  end
+  for w ulong 8
+    r = c_pipe w
+  end
+  chunk = div out_T ulong 8
+  for w ulong 8
+    t0 = mul w chunk
+    t1 = add t0 chunk
+    if eq w ulong 7
+      t1 = out_T
+    end
+    pid = c_fork
+    if eq pid long 0
+      if is_tr
+        convt1d_rows t0 t1
+      else
+        conv1d_rows t0 t1
+      end
+      off = mul t0 oc
+      cnt = mul sub t1 t0 oc
+      wfd = get_fd add mul w ulong 2 ulong 1
+      done = ulong 0
+      while lt done cnt bound 16
+        c2 = sub cnt done
+        if gt c2 ulong 2097152
+          c2 = ulong 2097152
+        end
+        pack_x1 add off done c2
+        pipe_wr_io wfd mul c2 ulong 4
+        done = add done c2
+      end
+      c_close wfd
+      c_exit int 0
+    end
+    put pids w ulong pid
+    c_close get_fd add mul w ulong 2 ulong 1
+  end
+  for w ulong 8
+    t0 = mul w chunk
+    t1 = add t0 chunk
+    if eq w ulong 7
+      t1 = out_T
+    end
+    off = mul t0 oc
+    cnt = mul sub t1 t0 oc
+    rfd = get_fd mul w ulong 2
+    done = ulong 0
+    while lt done cnt bound 16
+      c2 = sub cnt done
+      if gt c2 ulong 2097152
+        c2 = ulong 2097152
+      end
+      pipe_rd_io rfd mul c2 ulong 4
+      unpack_x1 add off done c2
+      done = add done c2
+    end
+    c_close rfd
+    c_wait get pids w
+  end
+end
+
+fn set_conv_kdp ks ulong dil ulong pad ulong strd ulong out_T ulong to void
+  put g_cp 6 ks
+  put g_cp 7 dil
+  put g_cp 8 pad
+  put g_cp 9 strd
+  put g_cp 10 out_T
+end
+
+fn call_conv1d slab ulong ws ulong bs ulong T ulong ic ulong oc ulong to void
+  put g_cp 0 slab
+  put g_cp 1 ws
+  put g_cp 2 bs
+  put g_cp 3 T
+  put g_cp 4 ic
+  put g_cp 5 oc
+  run_conv_par false
+end
+
+fn call_convt1d slab ulong ws ulong bs ulong T ulong ic ulong oc ulong to void
+  put g_cp 0 slab
+  put g_cp 1 ws
+  put g_cp 2 bs
+  put g_cp 3 T
+  put g_cp 4 ic
+  put g_cp 5 oc
+  run_conv_par true
+end
+
+note ---- AdaIN1d & AdainResBlk1d ----
+
+fn compute_style_fc slab ulong wslot ulong bslot ulong ch ulong s_off ulong to void
+  wo0 = get g_off wslot
+  bo0 = get g_off bslot
+  c = ulong 0
+  while lt c ch bound 1280
+    wg = add wo0 mul c ulong 128
+    wb = add wo0 mul add c ch ulong 128
+    sg = w_get slab add bo0 c
+    sb = w_get slab add bo0 add c ch
+    for k ulong 128
+      sv = get g_ref_s add s_off k
+      sg = fma sv w_get slab add wg k sg
+      sb = fma sv w_get slab add wb k sb
+    end
+    put g_gam c add 1.0f32 sg
+    put g_bet c sb
+    c = add c ulong 1
+  end
+end
+
+fn apply_adain_x0 slab ulong wslot ulong bslot ulong T ulong ch ulong s_off ulong to void
+  compute_style_fc slab wslot bslot ch s_off
+  for c ulong ch bound 1280
+    put g_mu c 0.0f32
+    put g_inv c 0.0f32
+  end
+  invT = div 1.0f32 f32 T
+  t = ulong 0
+  while lt t T bound 40000
+    to0 = mul t ch
+    c = ulong 0
+    while lt c ch bound 1280
+      put g_mu c add get g_mu c get g_x0 add to0 c
+      c = add c ulong 1
+    end
+    t = add t ulong 1
+  end
+  for c ulong ch bound 1280
+    put g_mu c mul get g_mu c invT
+  end
+  t = ulong 0
+  while lt t T bound 40000
+    to0 = mul t ch
+    c = ulong 0
+    while lt c ch bound 1280
+      d = sub get g_x0 add to0 c get g_mu c
+      put g_inv c fma d d get g_inv c
+      c = add c ulong 1
+    end
+    t = add t ulong 1
+  end
+  for c ulong ch bound 1280
+    put g_inv c div 1.0f32 fsqrt add mul get g_inv c invT 1.0e-5f32
+  end
+  t = ulong 0
+  while lt t T bound 40000
+    to0 = mul t ch
+    c = ulong 0
+    while lt c ch bound 1280
+      x = mul sub get g_x0 add to0 c get g_mu c get g_inv c
+      put g_x0 add to0 c fma x get g_gam c get g_bet c
+      c = add c ulong 1
+    end
+    t = add t ulong 1
+  end
+end
+
+fn run_adain_resblk slab ulong slot ulong T ulong cin ulong cout ulong has_up bool to void
+  s_off = ulong 0
+  if eq slab ulong 1
+    s_off = ulong 128
+  end
+  n_in = mul T cin
+  i = ulong 0
+  while lt i n_in bound 1000000
+    put g_x0 i get g_x2 i
+    i = add i ulong 1
+  end
+  apply_adain_x0 slab add slot ulong 4 add slot ulong 5 T cin s_off
+  i = ulong 0
+  while lt i n_in bound 1000000
+    put g_x0 i lrelu get g_x0 i 0.2f32
+    i = add i ulong 1
+  end
+  T2 = T
+  if has_up
+    T2 = mul T ulong 2
+    n2 = mul T2 cin
+    for z ulong n2 bound 1000000
+      put g_x1 z 0.0f32
+    end
+    pw = get g_off add slot ulong 9
+    pb = get g_off add slot ulong 10
+    t = ulong 0
+    while lt t T bound 1024
+      xo = mul t cin
+      for kk ulong 3
+        ot = add mul t ulong 2 kk
+        if gt ot ulong 0
+          ot = sub ot ulong 1
+          if lt ot T2
+            oo = mul ot cin
+            c = ulong 0
+            while lt c cin bound 1280
+              w = w_get slab add pw add mul kk cin c
+              put g_x1 add oo c fma get g_x0 add xo c w get g_x1 add oo c
+              c = add c ulong 1
+            end
+          end
+        end
+      end
+      t = add t ulong 1
+    end
+    t = ulong 0
+    while lt t T2 bound 1024
+      oo = mul t cin
+      c = ulong 0
+      while lt c cin bound 1280
+        put g_x0 add oo c add get g_x1 add oo c w_get slab add pb c
+        c = add c ulong 1
+      end
+      t = add t ulong 1
+    end
+  end
+  set_conv_kdp ulong 3 ulong 1 ulong 1 ulong 1 T2
+  call_conv1d slab add slot ulong 0 add slot ulong 1 T2 cin cout
+  n_out = mul T2 cout
+  i = ulong 0
+  while lt i n_out bound 1000000
+    put g_x0 i get g_x1 i
+    i = add i ulong 1
+  end
+  apply_adain_x0 slab add slot ulong 6 add slot ulong 7 T2 cout s_off
+  i = ulong 0
+  while lt i n_out bound 1000000
+    put g_x0 i lrelu get g_x0 i 0.2f32
+    i = add i ulong 1
+  end
+  set_conv_kdp ulong 3 ulong 1 ulong 1 ulong 1 T2
+  call_conv1d slab add slot ulong 2 add slot ulong 3 T2 cout cout
+  i = ulong 0
+  while lt i n_out bound 1000000
+    put g_x3 i get g_x1 i
+    i = add i ulong 1
+  end
+  if has_up
+    t = ulong 0
+    while lt t T bound 1024
+      so = mul t cin
+      d0 = mul mul t ulong 2 cin
+      d1 = add d0 cin
+      c = ulong 0
+      while lt c cin bound 1280
+        v = get g_x2 add so c
+        put g_x0 add d0 c v
+        put g_x0 add d1 c v
+        c = add c ulong 1
+      end
+      t = add t ulong 1
+    end
+  else
+    i = ulong 0
+    while lt i n_in bound 1000000
+      put g_x0 i get g_x2 i
+      i = add i ulong 1
+    end
+  end
+  if ne cin cout
+    set_conv_kdp ulong 1 ulong 1 ulong 0 ulong 1 T2
+    call_conv1d slab add slot ulong 8 ulong 999 T2 cin cout
+    i = ulong 0
+    while lt i n_out bound 1000000
+      put g_x2 i mul add get g_x3 i get g_x1 i 0.7071067811865476f32
+      i = add i ulong 1
+    end
+  else
+    i = ulong 0
+    while lt i n_out bound 1000000
+      put g_x2 i mul add get g_x3 i get g_x0 i 0.7071067811865476f32
+      i = add i ulong 1
+    end
+  end
+end
+
+note ---- Stages 2, 3, 4: TextEncoder, Predictor, Decoder Pre ----
+
+fn run_text_encoder to void
+  T = get g_ntoks 0
+  emb = get g_off 26
+  t = ulong 0
+  while lt t T bound 512
+    tok = get g_toks t
+    to0 = mul t ulong 512
+    for c ulong 512
+      put g_x0 add to0 c get g_wb add emb add mul tok ulong 512 c
+    end
+    t = add t ulong 1
+  end
+  for k ulong 3
+    sb = add ulong 27 mul k ulong 4
+    set_conv_kdp ulong 5 ulong 1 ulong 2 ulong 1 T
+    call_conv1d ulong 0 sb add sb ulong 1 T ulong 512 ulong 512
+    gw = get g_off add sb ulong 2
+    bw = get g_off add sb ulong 3
+    t = ulong 0
+    while lt t T bound 512
+      to0 = mul t ulong 512
+      s = 0.0f32
+      for c ulong 512
+        s = add s get g_x1 add to0 c
+      end
+      mu = div s 512.0f32
+      va = 0.0f32
+      for c ulong 512
+        d = sub get g_x1 add to0 c mu
+        va = fma d d va
+      end
+      inv = div 1.0f32 fsqrt add div va 512.0f32 1.0e-5f32
+      for c ulong 512
+        v = fma mul sub get g_x1 add to0 c mu inv get g_wb add gw c get g_wb add bw c
+        put g_x0 add to0 c lrelu v 0.2f32
+      end
+      t = add t ulong 1
+    end
+  end
+  run_bilstm ulong 0 ulong 39 T ulong 512
+  n = mul T ulong 512
+  i = ulong 0
+  while lt i n bound 262144
+    put g_ten i get g_x1 i
+    i = add i ulong 1
+  end
+end
+
+fn run_predictor to void
+  T = get g_ntoks 0
+  t = ulong 0
+  while lt t T bound 512
+    do0 = mul t ulong 512
+    xo = mul t ulong 640
+    for c ulong 512
+      put g_x0 add xo c get g_den add do0 c
+    end
+    for c ulong 128
+      put g_x0 add add xo ulong 512 c get g_ref_s add ulong 128 c
+    end
+    t = add t ulong 1
+  end
+  for k ulong 3
+    sb = add ulong 50 mul k ulong 10
+    run_bilstm ulong 1 sb T ulong 640
+    compute_style_fc ulong 1 add sb ulong 8 add sb ulong 9 ulong 512 ulong 128
+    t = ulong 0
+    while lt t T bound 512
+      o5 = mul t ulong 512
+      o6 = mul t ulong 640
+      s = 0.0f32
+      for c ulong 512
+        s = add s get g_x1 add o5 c
+      end
+      mu = div s 512.0f32
+      va = 0.0f32
+      for c ulong 512
+        d = sub get g_x1 add o5 c mu
+        va = fma d d va
+      end
+      inv = div 1.0f32 fsqrt add div va 512.0f32 1.0e-5f32
+      for c ulong 512
+        put g_x0 add o6 c fma mul sub get g_x1 add o5 c mu inv get g_gam c get g_bet c
+      end
+      for c ulong 128
+        put g_x0 add add o6 ulong 512 c get g_ref_s add ulong 128 c
+      end
+      t = add t ulong 1
+    end
+  end
+  n6 = mul T ulong 640
+  i = ulong 0
+  while lt i n6 bound 262144
+    put g_den i get g_x0 i
+    i = add i ulong 1
+  end
+  run_bilstm ulong 1 ulong 80 T ulong 640
+  dpw = get g_off 88
+  dpb = get g_off 89
+  tot_f = ulong 0
+  t = ulong 0
+  while lt t T bound 512
+    o5 = mul t ulong 512
+    dsum = 0.0f32
+    for j ulong 50
+      wo = add dpw mul j ulong 512
+      acc = get g_wp add dpb j
+      for c ulong 512
+        acc = fma get g_x1 add o5 c get g_wp add wo c acc
+      end
+      dsum = add dsum fast_sig acc
+    end
+    dr = ulong add dsum 0.5f32
+    if lt dr ulong 1
+      dr = ulong 1
+    end
+    if gt add tot_f dr ulong 320
+      dr = sub ulong 320 tot_f
+    end
+    put g_dur t dr
+    tot_f = add tot_f dr
+    t = add t ulong 1
+  end
+  put g_nframes 0 tot_f
+  fi = ulong 0
+  t = ulong 0
+  while lt t T bound 512
+    dr = get g_dur t
+    r = ulong 0
+    while lt r dr bound 64
+      if lt fi ulong 320
+        for c ulong 640
+          put g_en add mul fi ulong 640 c get g_den add mul t ulong 640 c
+        end
+        for c ulong 512
+          put g_asr add mul fi ulong 512 c get g_ten add mul t ulong 512 c
+        end
+        fi = add fi ulong 1
+      end
+      r = add r ulong 1
+    end
+    t = add t ulong 1
+  end
+  F = get g_nframes 0
+  i = ulong 0
+  while lt i mul F ulong 640 bound 262144
+    put g_x0 i get g_en i
+    i = add i ulong 1
+  end
+  run_bilstm ulong 1 ulong 90 F ulong 640
+  i = ulong 0
+  while lt i mul F ulong 512 bound 262144
+    put g_en i get g_x1 i
+    put g_x2 i get g_x1 i
+    i = add i ulong 1
+  end
+  run_adain_resblk ulong 1 ulong 98 F ulong 512 ulong 512 false
+  run_adain_resblk ulong 1 ulong 109 F ulong 512 ulong 256 true
+  run_adain_resblk ulong 1 ulong 120 mul F ulong 2 ulong 256 ulong 256 false
+  F2 = mul F ulong 2
+  f0w = get g_off 131
+  f0b = get g_wp get g_off 132
+  t = ulong 0
+  while lt t F2 bound 1024
+    oo = mul t ulong 256
+    acc = f0b
+    for c ulong 256
+      acc = fma get g_x2 add oo c get g_wp add f0w c acc
+    end
+    put g_f0 t acc
+    t = add t ulong 1
+  end
+  i = ulong 0
+  while lt i mul F ulong 512 bound 262144
+    put g_x2 i get g_en i
+    i = add i ulong 1
+  end
+  run_adain_resblk ulong 1 ulong 133 F ulong 512 ulong 512 false
+  run_adain_resblk ulong 1 ulong 144 F ulong 512 ulong 256 true
+  run_adain_resblk ulong 1 ulong 155 mul F ulong 2 ulong 256 ulong 256 false
+  nw = get g_off 166
+  nb = get g_wp get g_off 167
+  t = ulong 0
+  while lt t F2 bound 1024
+    oo = mul t ulong 256
+    acc = nb
+    for c ulong 256
+      acc = fma get g_x2 add oo c get g_wp add nw c acc
+    end
+    put g_nv t acc
+    t = add t ulong 1
+  end
+end
+
+fn run_decoder_pre to void
+  F = get g_nframes 0
+  F2 = mul F ulong 2
+  t = ulong 0
+  while lt t F2 bound 1024
+    put g_x0 t get g_f0 t
+    t = add t ulong 1
+  end
+  set_conv_kdp ulong 3 ulong 1 ulong 1 ulong 2 F
+  call_conv1d ulong 3 ulong 214 ulong 215 F2 ulong 1 ulong 1
+  t = ulong 0
+  while lt t F bound 512
+    put g_f0c t get g_x1 t
+    t = add t ulong 1
+  end
+  t = ulong 0
+  while lt t F2 bound 1024
+    put g_x0 t get g_nv t
+    t = add t ulong 1
+  end
+  set_conv_kdp ulong 3 ulong 1 ulong 1 ulong 2 F
+  call_conv1d ulong 3 ulong 216 ulong 217 F2 ulong 1 ulong 1
+  t = ulong 0
+  while lt t F bound 512
+    put g_nvc t get g_x1 t
+    t = add t ulong 1
+  end
+  i = ulong 0
+  while lt i mul F ulong 512 bound 262144
+    put g_x0 i get g_asr i
+    i = add i ulong 1
+  end
+  set_conv_kdp ulong 1 ulong 1 ulong 0 ulong 1 F
+  call_conv1d ulong 3 ulong 218 ulong 219 F ulong 512 ulong 64
+  i = ulong 0
+  while lt i mul F ulong 64 bound 32768
+    put g_asr_r i get g_x1 i
+    i = add i ulong 1
+  end
+  t = ulong 0
+  while lt t F bound 512
+    ao = mul t ulong 512
+    xo = mul t ulong 514
+    for c ulong 512
+      put g_x2 add xo c get g_asr add ao c
+    end
+    put g_x2 add xo ulong 512 get g_f0c t
+    put g_x2 add xo ulong 513 get g_nvc t
+    t = add t ulong 1
+  end
+  run_adain_resblk ulong 4 ulong 222 F ulong 514 ulong 1024 false
+  for blk ulong 4
+    t = ulong 0
+    while lt t F bound 512
+      s10 = mul t ulong 1024
+      ar = mul t ulong 64
+      d0 = mul t ulong 1090
+      for c ulong 1024
+        put g_x0 add d0 c get g_x2 add s10 c
+      end
+      for c ulong 64
+        put g_x0 add add d0 ulong 1024 c get g_asr_r add ar c
+      end
+      put g_x0 add d0 ulong 1088 get g_f0c t
+      put g_x0 add d0 ulong 1089 get g_nvc t
+      t = add t ulong 1
+    end
+    i = ulong 0
+    while lt i mul F ulong 1090 bound 400000
+      put g_x2 i get g_x0 i
+      i = add i ulong 1
+    end
+    if eq blk ulong 0
+      run_adain_resblk ulong 2 ulong 170 F ulong 1090 ulong 1024 false
+    end
+    if eq blk ulong 1
+      run_adain_resblk ulong 2 ulong 181 F ulong 1090 ulong 1024 false
+    end
+    if eq blk ulong 2
+      run_adain_resblk ulong 3 ulong 192 F ulong 1090 ulong 1024 false
+    end
+    if eq blk ulong 3
+      run_adain_resblk ulong 3 ulong 203 F ulong 1090 ulong 512 true
+    end
+  end
+end
+
+note ---- Stage 5: iSTFTNet Generator ----
+
+fn init_stft20 to void
+  tp = 6.283185307179586f64
+  for n ulong 20
+    ang = div mul tp f64 n 20.0f64
+    put g_hann20 n f32 mul 0.5f64 sub 1.0f64 d_math1 ulong 18 ang
+  end
+  for k ulong 11
+    ko = mul k ulong 20
+    for n ulong 20
+      ang = div mul mul tp f64 k f64 n 20.0f64
+      put g_cos20 add ko n f32 d_math1 ulong 18 ang
+      put g_sin20 add ko n f32 d_math1 ulong 19 ang
+    end
+  end
+end
+
+fn run_m_source_and_stft to void
+  ph_low = new f32 1024 0.0f32
+  r_ini = new f32 9 0.0f32
+  frm = new f32 20 0.0f32
+  F = get g_nframes 0
+  F2 = mul F ulong 2
+  L_wav = mul F ulong 600
+  put g_nsamp 0 L_wav
+  msw = get g_off 241
+  msb = get g_wd2 get g_off 242
+  put r_ini 0 0.0f32
+  for h ulong 8
+    put r_ini add h ulong 1 rng_u01
+  end
+  for z ulong L_wav bound 200000
+    put g_wav z msb
+  end
+  for h ulong 9
+    hm = f32 add h ulong 1
+    wt = get g_wd2 add msw h
+    csum = 0.0f32
+    f = ulong 0
+    while lt f F2 bound 1024
+      rv = div mul get g_f0 f hm 24000.0f32
+      fl = f32 int rv
+      if lt rv fl
+        fl = sub fl 1.0f32
+      end
+      rad = sub rv fl
+      if eq f ulong 0
+        rad = add rad get r_ini h
+      end
+      csum = add csum rad
+      put ph_low f mul csum 6.2831853f32
+      f = add f ulong 1
+    end
+    t = ulong 0
+    while lt t L_wav bound 200000
+      f_idx = div t ulong 300
+      uv = 0.0f32
+      if gt get g_f0 f_idx 10.0f32
+        uv = 1.0f32
+      end
+      pos = sub div add f32 t 0.5f32 300.0f32 0.5f32
+      if lt pos 0.0f32
+        pos = 0.0f32
+      end
+      i0 = ulong pos
+      if ge i0 sub F2 ulong 1
+        i0 = sub F2 ulong 1
+      end
+      i1 = add i0 ulong 1
+      if ge i1 F2
+        i1 = sub F2 ulong 1
+      end
+      fr = sub pos f32 i0
+      p0 = mul get ph_low i0 300.0f32
+      p1 = mul get ph_low i1 300.0f32
+      ph = fma fr sub p1 p0 p0
+      sv = mul mul fast_sin ph 0.1f32 uv
+      na = add mul uv 0.003f32 mul sub 1.0f32 uv 0.033333335f32
+      put g_wav t fma add sv mul na rng_gauss wt get g_wav t
+      t = add t ulong 1
+    end
+  end
+  t = ulong 0
+  while lt t L_wav bound 200000
+    put g_wav t fast_tanh get g_wav t
+    t = add t ulong 1
+  end
+  nf = add mul F ulong 120 ulong 1
+  m = ulong 0
+  while lt m nf bound 40000
+    base = sub long mul m ulong 5 long 10
+    for n ulong 20
+      idx = add base long n
+      if lt idx long 0
+        idx = neg idx
+      end
+      if ge idx long L_wav
+        idx = sub sub mul long L_wav long 2 long 2 idx
+      end
+      if lt idx long 0
+        idx = long 0
+      end
+      if ge idx long L_wav
+        idx = sub long L_wav long 1
+      end
+      put frm n mul get g_wav ulong idx get g_hann20 n
+    end
+    ho = mul m ulong 22
+    for k ulong 11
+      ko = mul k ulong 20
+      re = 0.0f32
+      im = 0.0f32
+      for n ulong 20
+        x = get frm n
+        re = fma x get g_cos20 add ko n re
+        im = fma neg x get g_sin20 add ko n im
+      end
+      put g_har add ho k fsqrt add mul re re mul im im
+      put g_har add ho add k ulong 11 f32 d_atan2 f64 im f64 re
+    end
+    m = add m ulong 1
+  end
+end
+
+fn apply_adain_snake_x0 slab ulong aw ulong ab ulong al ulong T ulong ch ulong to void
+  apply_adain_x0 slab aw ab T ch ulong 0
+  ao = get g_off al
+  t = ulong 0
+  while lt t T bound 40000
+    to0 = mul t ch
+    c = ulong 0
+    while lt c ch bound 256
+      x = get g_x0 add to0 c
+      a = w_get slab add ao c
+      sn = fast_sin mul a x
+      put g_x0 add to0 c add x div mul sn sn a
+      c = add c ulong 1
+    end
+    t = add t ulong 1
+  end
+end
+
+fn run_resblock1 slab ulong slot ulong T ulong ch ulong ks ulong to void
+  n = mul T ch
+  for d ulong 3
+    dil = add mul d ulong 2 ulong 1
+    pad = div mul sub ks ulong 1 dil ulong 2
+    sb = add slot mul d ulong 10
+    i = ulong 0
+    while lt i n bound 5000000
+      put g_x0 i get g_x2 i
+      i = add i ulong 1
+    end
+    apply_adain_snake_x0 slab add sb ulong 4 add sb ulong 5 add sb ulong 8 T ch
+    set_conv_kdp ks dil pad ulong 1 T
+    call_conv1d slab add sb ulong 0 add sb ulong 1 T ch ch
+    i = ulong 0
+    while lt i n bound 5000000
+      put g_x0 i get g_x1 i
+      i = add i ulong 1
+    end
+    apply_adain_snake_x0 slab add sb ulong 6 add sb ulong 7 add sb ulong 9 T ch
+    pad2 = div sub ks ulong 1 ulong 2
+    set_conv_kdp ks ulong 1 pad2 ulong 1 T
+    call_conv1d slab add sb ulong 2 add sb ulong 3 T ch ch
+    i = ulong 0
+    while lt i n bound 5000000
+      put g_x2 i add get g_x2 i get g_x1 i
+      i = add i ulong 1
+    end
+  end
+end
+
+fn run_istft_gen to void
+  re_k = new f32 11 0.0f32
+  im_k = new f32 11 0.0f32
+  F = get g_nframes 0
+  init_stft20
+  run_m_source_and_stft
+  nf = add mul F ulong 120 ulong 1
+  T0 = mul F ulong 2
+  n0 = mul T0 ulong 512
+  i = ulong 0
+  while lt i n0 bound 1000000
+    put g_x3 i lrelu get g_x2 i 0.1f32
+    i = add i ulong 1
+  end
+  T1 = mul F ulong 20
+  n1 = mul T1 ulong 256
+  i = ulong 0
+  while lt i mul nf ulong 22 bound 900000
+    put g_x0 i get g_har i
+    i = add i ulong 1
+  end
+  set_conv_kdp ulong 12 ulong 1 ulong 3 ulong 6 T1
+  call_conv1d ulong 4 ulong 237 ulong 238 nf ulong 22 ulong 256
+  i = ulong 0
+  while lt i n1 bound 5000000
+    put g_x2 i get g_x1 i
+    i = add i ulong 1
+  end
+  run_resblock1 ulong 4 ulong 246 T1 ulong 256 ulong 7
+  i = ulong 0
+  while lt i n0 bound 1000000
+    put g_x0 i get g_x3 i
+    i = add i ulong 1
+  end
+  set_conv_kdp ulong 20 ulong 1 ulong 5 ulong 10 T1
+  call_convt1d ulong 4 ulong 233 ulong 234 T0 ulong 512 ulong 256
+  note Save combined stage-0 input in g_wb (unused after text_encoder!)
+  i = ulong 0
+  while lt i n1 bound 5000000
+    v = add get g_x1 i get g_x2 i
+    put g_x2 i v
+    put g_wb i v
+    i = add i ulong 1
+  end
+  run_resblock1 ulong 5 ulong 320 T1 ulong 256 ulong 3
+  i = ulong 0
+  while lt i n1 bound 5000000
+    put g_x3 i get g_x2 i
+    put g_x2 i get g_wb i
+    i = add i ulong 1
+  end
+  run_resblock1 ulong 5 ulong 350 T1 ulong 256 ulong 7
+  i = ulong 0
+  while lt i n1 bound 5000000
+    put g_x3 i add get g_x3 i get g_x2 i
+    put g_x2 i get g_wb i
+    i = add i ulong 1
+  end
+  run_resblock1 ulong 5 ulong 380 T1 ulong 256 ulong 11
+  i = ulong 0
+  while lt i n1 bound 5000000
+    put g_x0 i lrelu mul add get g_x3 i get g_x2 i 0.33333334f32 0.1f32
+    i = add i ulong 1
+  end
+  T2 = nf
+  n2 = mul T2 ulong 128
+  set_conv_kdp ulong 12 ulong 1 ulong 3 ulong 6 mul F ulong 120
+  call_convt1d ulong 4 ulong 235 ulong 236 T1 ulong 256 ulong 128
+  for c ulong 128
+    put g_x3 c get g_x1 add ulong 128 c
+  end
+  t = ulong 0
+  while lt t mul F ulong 120 bound 40000
+    so = mul t ulong 128
+    do0 = mul add t ulong 1 ulong 128
+    for c ulong 128
+      put g_x3 add do0 c get g_x1 add so c
+    end
+    t = add t ulong 1
+  end
+  i = ulong 0
+  while lt i mul nf ulong 22 bound 900000
+    put g_x0 i get g_har i
+    i = add i ulong 1
+  end
+  set_conv_kdp ulong 1 ulong 1 ulong 0 ulong 1 T2
+  call_conv1d ulong 4 ulong 239 ulong 240 nf ulong 22 ulong 128
+  i = ulong 0
+  while lt i n2 bound 5000000
+    put g_x2 i get g_x1 i
+    i = add i ulong 1
+  end
+  run_resblock1 ulong 4 ulong 276 T2 ulong 128 ulong 11
+  i = ulong 0
+  while lt i n2 bound 5000000
+    v = add get g_x3 i get g_x2 i
+    put g_x2 i v
+    put g_wb i v
+    i = add i ulong 1
+  end
+  run_resblock1 ulong 5 ulong 410 T2 ulong 128 ulong 3
+  i = ulong 0
+  while lt i n2 bound 5000000
+    put g_x3 i get g_x2 i
+    put g_x2 i get g_wb i
+    i = add i ulong 1
+  end
+  run_resblock1 ulong 5 ulong 440 T2 ulong 128 ulong 7
+  i = ulong 0
+  while lt i n2 bound 5000000
+    put g_x3 i add get g_x3 i get g_x2 i
+    put g_x2 i get g_wb i
+    i = add i ulong 1
+  end
+  run_resblock1 ulong 5 ulong 470 T2 ulong 128 ulong 11
+  i = ulong 0
+  while lt i n2 bound 5000000
+    put g_x0 i lrelu mul add get g_x3 i get g_x2 i 0.33333334f32 0.01f32
+    i = add i ulong 1
+  end
+  set_conv_kdp ulong 7 ulong 1 ulong 3 ulong 1 T2
+  call_conv1d ulong 4 ulong 243 ulong 244 T2 ulong 128 ulong 22
+  L_wav = mul F ulong 600
+  L_pad = add L_wav ulong 20
+  for z ulong L_pad bound 200024
+    put g_x2 z 0.0f32
+    put g_x3 z 0.0f32
+  end
+  m = ulong 0
+  while lt m T2 bound 40000
+    ho = mul m ulong 22
+    for k ulong 11
+      sp = fast_exp get g_x1 add ho k
+      ph = fast_sin get g_x1 add ho add k ulong 11
+      put re_k k mul sp f32 d_math1 ulong 18 f64 ph
+      put im_k k mul sp f32 d_math1 ulong 19 f64 ph
+    end
+    base = mul m ulong 5
+    for n ulong 20
+      acc = add get re_k 0 mul get re_k 10 f32 sub int 1 mul int 2 int and n ulong 1
+      k = ulong 1
+      while lt k ulong 10 bound 10
+        ko = add mul k ulong 20 n
+        acc = add acc mul 2.0f32 sub mul get re_k k get g_cos20 ko mul get im_k k get g_sin20 ko
+        k = add k ulong 1
+      end
+      yv = mul acc 0.05f32
+      hw = get g_hann20 n
+      idx = add base n
+      put g_x2 idx fma yv hw get g_x2 idx
+      put g_x3 idx fma hw hw get g_x3 idx
+    end
+    m = add m ulong 1
+  end
+  t = ulong 0
+  while lt t L_wav bound 200000
+    idx = add t ulong 10
+    ws = get g_x3 idx
+    if lt ws 1.0e-8f32
+      ws = 1.0e-8f32
+    end
+    v = div get g_x2 idx ws
+    if gt v 0.999f32
+      v = 0.999f32
+    end
+    if lt v -0.999f32
+      v = -0.999f32
+    end
+    put g_wav t v
+    t = add t ulong 1
+  end
+end
+
+note ---- WAV Writer & Optional AudioQueue Playback ----
+
+fn put_le32 off ulong v uint to void
+  put g_io off uchar and v uint 255
+  put g_io add off ulong 1 uchar and shr v uint 8 uint 255
+  put g_io add off ulong 2 uchar and shr v uint 16 uint 255
+  put g_io add off ulong 3 uchar and shr v uint 24 uint 255
+end
+
+fn put_le16 off ulong v uint to void
+  put g_io off uchar and v uint 255
+  put g_io add off ulong 1 uchar and shr v uint 8 uint 255
+end
+
+fn write_wav_24k to bool
+  ns = get g_nsamp 0
+  dbytes = mul ns ulong 2
+  put g_io 0 uchar 82
+  put g_io 1 uchar 73
+  put g_io 2 uchar 70
+  put g_io 3 uchar 70
+  put_le32 ulong 4 uint add ulong 36 dbytes
+  put g_io 8 uchar 87
+  put g_io 9 uchar 65
+  put g_io 10 uchar 86
+  put g_io 11 uchar 69
+  put g_io 12 uchar 102
+  put g_io 13 uchar 109
+  put g_io 14 uchar 116
+  put g_io 15 uchar 32
+  put_le32 ulong 16 uint 16
+  put_le16 ulong 20 uint 1
+  put_le16 ulong 22 uint 1
+  put_le32 ulong 24 uint 24000
+  put_le32 ulong 28 uint 48000
+  put_le16 ulong 32 uint 2
+  put_le16 ulong 34 uint 16
+  put g_io 36 uchar 100
+  put g_io 37 uchar 97
+  put g_io 38 uchar 116
+  put g_io 39 uchar 97
+  put_le32 ulong 40 uint dbytes
+  t = ulong 0
+  while lt t ns bound 200000
+    sv = int mul get g_wav t 32767.0f32
+    if gt sv int 32767
+      sv = int 32767
+    end
+    if lt sv int -32768
+      sv = int -32768
+    end
+    put_le16 add ulong 44 mul t ulong 2 bitcast uint sv
+    t = add t ulong 1
+  end
+  fp = c_fopen ulong libptr g_outp 0 1024 s_wb
+  if eq fp ulong 0
+    ret false
+  end
+  tot = add ulong 44 dbytes
+  got = c_fwrite ulong libptr g_io 0 8388608 tot fp
+  c_fclose fp
+  ret eq got tot
+end
+
+fn play_audio_queue to void
+  h = dl_open s_atb
+  if eq h ulong 0
+    ret
+  end
+  fn_new = dls s_aq_new
+  fn_alc = dls s_aq_alc
+  fn_enq = dls s_aq_enq
+  fn_str = dls s_aq_str
+  fn_stp = dls s_aq_stp
+  fn_dsp = dls s_aq_dsp
+  if eq fn_new ulong 0
+    ret
+  end
+  sr_b = bitcast ulong 24000.0f64
+  for i ulong 8
+    put g_aq_fmt i uchar and shr sr_b mul i ulong 8 ulong 255
+  end
+  put g_aq_fmt 8 uchar 109
+  put g_aq_fmt 9 uchar 99
+  put g_aq_fmt 10 uchar 112
+  put g_aq_fmt 11 uchar 108
+  put g_aq_fmt 12 uchar 12
+  put g_aq_fmt 16 uchar 2
+  put g_aq_fmt 20 uchar 1
+  put g_aq_fmt 24 uchar 2
+  put g_aq_fmt 28 uchar 1
+  put g_aq_fmt 32 uchar 16
+  put g_aq_done 0 ulong 0
+  p64 ulong 0 ulong libptr g_aq_fmt 0 64
+  p64 ulong 8 ulong libfn 2
+  p64 ulong 16 ulong 0
+  p64 ulong 24 ulong 0
+  p64 ulong 32 ulong 0
+  p64 ulong 40 ulong 0
+  p64 ulong 48 ulong libptr g_aq_buf 0 128
+  lr = libcall fn_new g_rg 0 128
+  if ne and g64 ulong 0 ulong 4294967295 ulong 0
+    ret
+  end
+  q = ulong 0
+  for i ulong 8
+    q = or q shl ulong get g_aq_buf i mul i ulong 8
+  end
+  ns = get g_nsamp 0
+  dbytes = mul ns ulong 2
+  p64 ulong 0 q
+  p64 ulong 8 dbytes
+  p64 ulong 16 ulong libptr g_aq_buf 16 112
+  lr = libcall fn_alc g_rg 0 128
+  bref = ulong 0
+  for i ulong 8
+    bref = or bref shl ulong get g_aq_buf add ulong 16 i mul i ulong 8
+  end
+  if eq bref ulong 0
+    ret
+  end
+  t = ulong 0
+  while lt t ns bound 200000
+    sv = int mul get g_wav t 32767.0f32
+    if gt sv int 32767
+      sv = int 32767
+    end
+    if lt sv int -32768
+      sv = int -32768
+    end
+    put_le16 mul t ulong 2 bitcast uint sv
+    t = add t ulong 1
+  end
+  c_memcpy ulong libptr g_num 0 32 add bref ulong 8 ulong 8
+  adata = ulong 0
+  for i ulong 8
+    adata = or adata shl ulong get g_num i mul i ulong 8
+  end
+  c_memcpy adata ulong libptr g_io 0 8388608 dbytes
+  for i ulong 4
+    put g_num i uchar and shr dbytes mul i ulong 8 ulong 255
+  end
+  c_memcpy add bref ulong 16 ulong libptr g_num 0 32 ulong 4
+  p64 ulong 0 q
+  p64 ulong 8 bref
+  p64 ulong 16 ulong 0
+  p64 ulong 24 ulong 0
+  lr = libcall fn_enq g_rg 0 128
+  p64 ulong 0 q
+  p64 ulong 8 ulong 0
+  lr = libcall fn_str g_rg 0 128
+  ticks = ulong 0
+  max_t = add div ns ulong 480 ulong 40
+  while lt ticks max_t bound 1000
+    if ne get g_aq_done 0 ulong 0
+      break
+    end
+    p64 ulong 0 ulong 20000
+    lr = libcall get g_fn 22 g_rg 0 128
+    ticks = add ticks ulong 1
+  end
+  p64 ulong 0 q
+  p64 ulong 8 ulong 1
+  lr = libcall fn_stp g_rg 0 128
+  p64 ulong 0 q
+  p64 ulong 8 ulong 1
+  lr = libcall fn_dsp g_rg 0 128
+end
+
+fn main to int
+  if not init_syms
+    ret int 1
+  end
+  if not init_model_dir
+    wr_lit ulong 2 s_ewt
+    ret int 5
+  end
+  if ne c_getenv s_echk ulong 0
+    set_default_voice
+    if not load_kokoro_weights true
+      wr_lit ulong 2 s_ewt
+      ret int 5
+    end
+    if not load_voice_pack ulong 16 true
+      wr_lit ulong 2 s_ewt
+      ret int 5
+    end
+    wr_lit ulong 1 s_chk_ok
+    ret int 0
+  end
+  pr = parse_cli
+  if ne pr int 0
+    wr_lit ulong 2 s_use
+    ret int 2
+  end
+  if ne get g_f_list 0 ulong 0
+    wr_lit ulong 1 s_vlist
+    ret int 0
+  end
+  if not match_voice_id
+    wr_lit ulong 2 s_evnf
+    ret int 3
+  end
+  if eq get g_tlen 0 ulong 0
+    wr_lit ulong 2 s_use
+    ret int 2
+  end
+  text_to_kokoro_tokens
+  if ne get g_f_dry 0 ulong 0
+    if not load_kokoro_weights true
+      wr_lit ulong 2 s_ewt
+      ret int 5
+    end
+    if not load_voice_pack sub get g_ntoks 0 ulong 2 true
+      wr_lit ulong 2 s_ewt
+      ret int 5
+    end
+    wr_lit ulong 1 s_dr1
+    c_write ulong 1 ulong libptr g_vsel 0 128 get g_vslen 0
+    wr_lit ulong 1 s_dr2
+    wr_u64 ulong 1 get g_ntoks 0
+    wr_lit ulong 1 s_nl
+    ret int 0
+  end
+  if not load_voice_pack sub get g_ntoks 0 ulong 2 false
+    wr_lit ulong 2 s_ewt
+    ret int 5
+  end
+  if not load_kokoro_weights false
+    wr_lit ulong 2 s_ewt
+    ret int 5
+  end
+  run_bert_and_enc
+  run_text_encoder
+  run_predictor
+  run_decoder_pre
+  run_istft_gen
+  if gt get g_oplen 0 ulong 0
+    if not write_wav_24k
+      wr_lit ulong 2 s_ewav
+      ret int 4
+    end
+  end
+  if ne get g_f_play 0 ulong 0
+    play_audio_queue
+  end
+  wr_lit ulong 1 s_ok1
+  c_write ulong 1 ulong libptr g_vsel 0 128 get g_vslen 0
+  wr_lit ulong 1 s_ok2
+  wr_u64 ulong 1 get g_nsamp 0
+  wr_lit ulong 1 s_ok3
+  ret int 0
+end

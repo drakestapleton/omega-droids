@@ -8,6 +8,14 @@ text t_omc "/home/drakestapleton/omega-mv/seed/out/omc"
 text t_omc_mac "/Users/drakestapleton/.local/bin/omc"
 text t_insp "/home/drakestapleton/.local/bin/omega-inspector"
 text t_bench "/home/drakestapleton/work/ollm-loop-20261121/bin/bench"
+text t_run_rep "/home/drakestapleton/work/omega-droids-train/bin/run_repair"
+text t_ev_cmd "eval"
+text t_s_1 "1"
+text t_s_8 "8"
+text t_kept1 "kept=1"
+text t_tmp_man "/tmp/od_cas_man_"
+text t_tmp_kept "/tmp/od_cas_kp_"
+text t_ext_tsv ".tsv"
 text t_board "/home/drakestapleton/handoffs/BOARD.md"
 text t_devnull "/dev/null"
 text t_scan "scan"
@@ -41,7 +49,8 @@ text t_j_cmp3 ",\"seed\":"
 text t_j_cmp4 "}"
 text t_temp0 "0.0"
 text t_temp7 "0.7"
-text t_j_cht1 "{\"model\":\"qwen4-35b-a3b-nvfp4\",\"messages\":[{\"role\":\"system\",\"content\":\"Return ONLY raw Pure Seeded Omega (OM-2) code with no markdown fences and no explanation.\"},{\"role\":\"user\",\"content\":\""
+text t_j_cht_rep "{\"model\":\"qwen4-35b-a3b-nvfp4\",\"messages\":[{\"role\":\"system\",\"content\":\"Return ONLY the repaired Pure Seeded Omega (OM-2) code window lines with NO om2 header, NO note line-number prefixes, NO markdown fences, and NO explanation. Prefix ops ONLY (add sub mul div rem and or xor shl shr eq ne lt le gt ge). Use ret EXPR (never ret =).\"},{\"role\":\"user\",\"content\":\""
+text t_j_cht_syn "{\"model\":\"qwen4-35b-a3b-nvfp4\",\"messages\":[{\"role\":\"system\",\"content\":\"Return ONLY raw Pure Seeded Omega (OM-2) function body lines ending with end (NO om2, NO note, NO fn header, NO markdown fences, NO explanation). Prefix ops ONLY: add sub mul div rem and or xor shl shr eq ne lt le gt ge. Typed locals (c = ulong 0). For uchar array use ulong get a i. Ex1:\\ns = add a b\\nif gt s 50\\nret ulong 50\\nend\\nret s\\nend\\nEx2:\\nc = ulong 0\\nfor i ulong n bound 16\\nif eq ulong get a i 65\\nc = add c 1\\nend\\nend\\nret c\\nend\"},{\"role\":\"user\",\"content\":\""
 text t_j_cht2 "\"}],\"max_tokens\":256,\"temperature\":0.0,\"chat_template_kwargs\":{\"enable_thinking\":false}}"
 text t_key_txt "\"text\":\""
 text t_key_cnt "\"content\":\""
@@ -749,7 +758,7 @@ end
 fn hb_str s view uchar * to void
 n = len s
 i = ulong 0
-while lt i n bound 256
+while lt i n bound 1024
 hb_ch get s i
 i = add i ulong 1
 end
@@ -1065,9 +1074,75 @@ end
 end
 end
 
-fn query_qwen port ulong use_rprompt bool to long
+fn clean_synth_cand to void
+n = get g_cand_len 0
+if lt n ulong 4
+ret
+end
+pos = ulong 0
+dst = ulong 0
+while lt pos n bound 256
+ls = pos
+while lt pos n bound 512
+if eq get g_cand pos uchar 10
+break
+end
+pos = add pos ulong 1
+end
+ll = sub pos ls
+skip = false
+if ge ll ulong 3
+if eq get g_cand ls uchar 96
+skip = true
+end
+if eq get g_cand ls uchar 102
+if eq get g_cand add ls ulong 1 uchar 110
+if eq get g_cand add ls ulong 2 uchar 32
+skip = true
+end
+end
+end
+if eq get g_cand ls uchar 111
+if eq get g_cand add ls ulong 1 uchar 109
+if eq get g_cand add ls ulong 2 uchar 50
+skip = true
+end
+end
+end
+if eq get g_cand ls uchar 110
+if eq get g_cand add ls ulong 1 uchar 111
+if eq get g_cand add ls ulong 2 uchar 116
+skip = true
+end
+end
+end
+end
+if eq skip false
+if gt ll ulong 0
+j = ulong 0
+while lt j ll bound 512
+put g_cand dst get g_cand add ls j
+dst = add dst ulong 1
+j = add j ulong 1
+end
+put g_cand dst uchar 10
+dst = add dst ulong 1
+end
+end
+if lt pos n
+pos = add pos ulong 1
+end
+end
+put g_cand_len 0 dst
+end
+
+fn query_qwen port ulong use_rprompt bool is_synth bool to long
 hb_reset
-hb_str t_j_cht1
+if is_synth
+hb_str t_j_cht_syn
+else
+hb_str t_j_cht_rep
+end
 hb_esc_buf use_rprompt
 hb_str t_j_cht2
 hr_build true
@@ -1078,6 +1153,9 @@ ret long -1
 end
 cl = extract_json_field t_key_cnt
 strip_cand_fences
+if is_synth
+clean_synth_cand
+end
 ret long get g_cand_len 0
 end
 
@@ -1491,7 +1569,7 @@ put g_orig_len 0 len t_st_broken
 put g_wstart 0 ulong 1
 put g_wend 0 ulong 7
 dr = query_droid ulong 19428 ulong 0 false
-qr = query_qwen ulong 19429 false
+qr = query_qwen ulong 19429 false false
 if eq dr ulong 0
 if lt qr long 0
 print_str t_msg_qd_ok
@@ -1672,6 +1750,87 @@ end
 ret verify_repair_cand tag
 end
 
+fn pkt_add_suite_dir to void
+n = get g_suite_len 0
+pos = get g_argv_len 0
+put g_argv pos uchar and n ulong 255
+put g_argv add pos ulong 1 uchar and shr n ulong 8 ulong 255
+pos = add pos ulong 2
+i = ulong 0
+while lt i n bound 512
+put g_argv add pos i get g_suite_dir i
+i = add i ulong 1
+end
+put g_argv_len 0 add pos n
+pkt_inc
+end
+
+fn pkt_add_u64 v ulong to void
+tmp = new uchar 24 0
+if eq v ulong 0
+pkt_add_view t_s_1
+ret
+end
+k = ulong 0
+x = v
+while gt x ulong 0 bound 24
+d = rem x ulong 10
+put tmp k uchar add ulong 48 d
+x = div x ulong 10
+k = add k ulong 1
+end
+out_b = new uchar 24 0
+j = ulong 0
+while gt k ulong 0 bound 24
+k = sub k ulong 1
+put out_b j get tmp k
+j = add j ulong 1
+end
+pkt_add_view part out_b ulong 0 j
+end
+
+fn try_tier1_repair_v2 dport ulong tidx ulong to bool
+if ne faccess t_run_rep ulong 0 len t_run_rep int 1 long 0
+ret false
+end
+pid = ulong getpid
+pa_reset
+pa_str t_tmp_man
+pa_u64 pid
+pa_ch uchar 95
+pa_u64 tidx
+pa_str t_ext_tsv
+pb_reset
+pb_str t_tmp_kept
+pb_u64 pid
+pb_ch uchar 95
+pb_u64 tidx
+pb_str t_ext_om
+mfd = fopen g_path_a ulong 0 get g_path_a_len 0 int 577 int 420
+if lt mfd long 0
+ret false
+end
+w0 = write int mfd g_tid ulong 0 get g_tid_len 0
+w1 = write int mfd t_nl ulong 0 ulong 1
+xm = fclose int mfd
+pkt_reset
+pkt_add_view t_run_rep
+pkt_add_view t_ev_cmd
+pkt_add_u64 dport
+pkt_add_path_a
+pkt_add_suite_dir
+pkt_add_path_b
+pkt_add_view t_s_8
+pkt_add_view t_s_1
+rc = run_exec_cap
+u1 = unlink g_path_a ulong 0 get g_path_a_len 0
+u2 = unlink g_path_b ulong 0 get g_path_b_len 0
+if ne rc long 0
+ret false
+end
+ret cap_has_pat t_kept1
+end
+
 fn cascade_one_task is_synth bool tsv_fd int esc_fd int tidx ulong to void
 dport = get g_cfg 0
 qport = get g_cfg 1
@@ -1699,6 +1858,20 @@ ret
 end
 end
 t1 = monons
+ran_rep_v2 = false
+if eq is_synth false
+if eq faccess t_run_rep ulong 0 len t_run_rep int 1 long 0
+ran_rep_v2 = true
+if try_tier1_repair_v2 dport tidx
+dt1v = div ulong sub monons t1 ulong 1000000
+put g_stats 2 add get g_stats 2 ulong 1
+put g_stats 7 add get g_stats 7 dt1v
+write_tsv_row tsv_fd ulong 1 t_w_dr ulong 1 dt1v
+ret
+end
+end
+end
+if eq ran_rep_v2 false
 it = ulong 0
 while lt it ulong 8 bound 8
 cl = query_droid dport it false
@@ -1738,10 +1911,11 @@ ret
 end
 end
 end
+end
 if eq allow_q ulong 1
 if eq board_is_busy false
 t2 = monons
-qr = query_qwen qport false
+qr = query_qwen qport false is_synth
 if lt qr long 0
 put g_stats 5 add get g_stats 5 ulong 1
 else

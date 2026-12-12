@@ -23,7 +23,7 @@ text ht_k_tab "\"tab\""
 text ht_k_dry "\"dry_run\":true"
 text ht_k_voice "\"voice\""
 
-text ht_routes "/api/v1/health|/api/v1/state|/api/v1/tasks|/api/v1/tasks/create|/api/v1/tasks/approve|/api/v1/tasks/undo|/api/v1/tasks/step|/api/v1/tasks/reply|/api/v1/metrics|/api/v1/nodes|/api/v1/inspect|/api/v1/write|/api/v1/voice/stt|/api/v1/voice/tts|/api/v1/voice/turn|/api/v1/stream|/api/v1/voice/voices"
+text ht_routes "/api/v1/health|/api/v1/state|/api/v1/tasks|/api/v1/tasks/create|/api/v1/tasks/approve|/api/v1/tasks/undo|/api/v1/tasks/step|/api/v1/tasks/reply|/api/v1/metrics|/api/v1/nodes|/api/v1/inspect|/api/v1/write|/api/v1/voice/stt|/api/v1/voice/tts|/api/v1/voice/turn|/api/v1/stream|/api/v1/voice/voices|/api/v1/tasks/apply"
 text ht_idx_file "/index.html"
 
 text ht_errs "{\"ok\":false,\"code\":400,\"error\":\"malformed_json\"}\n|{\"ok\":false,\"code\":403,\"error\":\"path_traversal_blocked\"}\n|{\"ok\":false,\"code\":404,\"error\":\"not_found\"}\n|{\"ok\":false,\"code\":405,\"error\":\"method_not_allowed\"}\n|{\"ok\":false,\"code\":500,\"error\":\"execution_failed\"}\n"
@@ -32,16 +32,23 @@ text ht_omcg_err2 "}\n"
 text ht_write_ok "{\"ok\":true,\"guard\":\"OMCG01\",\"undo\":\"OMBTJ01\",\"bytes_written\":"
 text ht_create_ok1 "{\"ok\":true,\"id\":"
 text ht_create_ok2 ",\"store\":\"OMDS01\",\"rev\":"
+text ht_create_ok3 ",\"auto_dispatch\":"
+text ht_apply_ok1 "{\"ok\":true,\"id\":"
+text ht_apply_ok2 ",\"applied\":true,\"guard\":\"OMCG01\",\"undo\":\"OMBTJ01\",\"omc_rc\":0,\"inspector_rc\":0,\"rev\":"
+text ht_apply_bad1 "{\"ok\":false,\"code\":400,\"error\":\"patch_verification_failed\",\"omc_rc\":"
+text ht_undo_rest ",\"restored\":"
 text ht_act_ok "{\"ok\":true,\"id\":"
 text ht_act_ok2 ",\"undo\":\"OMBTJ01\",\"rev\":"
 text ht_step_ok ",\"stage\":"
 text ht_insp_ok1 "{\"ok\":true,\"rc\":"
 text ht_insp_ok2 ",\"output\":\""
 text ht_stt_ok1 "{\"ok\":"
-text ht_stt_ok2 ",\"on_device\":true,\"rc\":"
+text ht_stt_ok2 ",\"on_device\":true,\"engine\":\""
+text ht_stt_ok2b "\",\"rc\":"
 text ht_stt_ok3 ",\"transcript\":\""
 text ht_tts_ok1 "{\"ok\":"
-text ht_tts_ok2 ",\"on_device\":true,\"rc\":"
+text ht_tts_ok2 ",\"on_device\":true,\"engine\":\""
+text ht_tts_ok2b "\",\"rc\":"
 text ht_vc_open "{\"ok\":true,\"voices\":["
 text ht_vc_mid "],\"selected\":\""
 text ht_vc_end "\"}\n"
@@ -601,6 +608,7 @@ fn handle_tasks_create fd int head_only bool to void
     send_err fd ulong 2 ulong 0 head_only
     ret
   end
+  toff = get g_st ulong 8
   tlen = get g_st ulong 9
   if eq tlen ulong 0
     send_err fd ulong 2 ulong 0 head_only
@@ -610,11 +618,77 @@ fn handle_tasks_create fd int head_only bool to void
   if gt tab ulong 2
     tab = ulong 0
   end
-  id = co_create_task (get g_st ulong 8) tlen tab
+  do_disp = false
+  if json_extract_str ht_k_path
+    do_disp = dp_copy_req_to_dpfile (get g_st ulong 8) (get g_st ulong 9)
+  end
+  if not do_disp
+    do_disp = dp_find_om_token toff tlen
+  end
+  id = co_create_task toff tlen tab
   rb_reset
   rb_str ht_create_ok1
   rb_u64 id
   rb_str ht_create_ok2
+  rb_u64 (get ts_rev ulong 0)
+  rb_str ht_create_ok3
+  rb_bool do_disp
+  rb_ch uchar 125
+  rb_ch uchar 10
+  send_http fd ulong 0 ulong 4 head_only
+  if and do_disp (and (gt id ulong 0) (not os_is_test_mode))
+    dp_spawn_worker fd id
+  end
+end
+
+fn handle_tasks_apply fd int head_only bool to void
+  if not json_is_valid_obj
+    send_err fd ulong 2 ulong 0 head_only
+    ret
+  end
+  id = json_extract_u64 ht_k_id ulong 0
+  if eq id ulong 0
+    send_err fd ulong 2 ulong 0 head_only
+    ret
+  end
+  has_ovr = false
+  ovr_off = ulong 0
+  ovr_len = ulong 0
+  if json_extract_str ht_k_path
+    has_ovr = true
+    ovr_off = get g_st ulong 8
+    ovr_len = get g_st ulong 9
+  end
+  code = dp_apply_task id has_ovr ovr_off ovr_len
+  if eq code ulong 403
+    rb_reset
+    rb_str ht_omcg_err1
+    rb_u64 (get g_st ulong 14)
+    rb_str ht_omcg_err2
+    send_http fd ulong 3 ulong 4 head_only
+    ret
+  end
+  if eq code ulong 404
+    send_err fd ulong 4 ulong 2 head_only
+    ret
+  end
+  if or (eq code ulong 422) (eq code ulong 400)
+    rb_reset
+    rb_str ht_apply_bad1
+    rb_u64 (get g_st ulong 14)
+    rb_ch uchar 125
+    rb_ch uchar 10
+    send_http fd ulong 2 ulong 4 head_only
+    ret
+  end
+  if ne code ulong 200
+    send_err fd ulong 6 ulong 4 head_only
+    ret
+  end
+  rb_reset
+  rb_str ht_apply_ok1
+  rb_u64 id
+  rb_str ht_apply_ok2
   rb_u64 (get ts_rev ulong 0)
   rb_ch uchar 125
   rb_ch uchar 10
@@ -652,10 +726,24 @@ fn handle_tasks_undo fd int head_only bool to void
     send_err fd ulong 2 ulong 0 head_only
     ret
   end
-  ok = ts_append_undo id
+  code = dp_undo_task id
+  if eq code ulong 403
+    rb_reset
+    rb_str ht_omcg_err1
+    rb_u64 ulong 2
+    rb_str ht_omcg_err2
+    send_http fd ulong 3 ulong 4 head_only
+    ret
+  end
+  if eq code ulong 404
+    send_err fd ulong 4 ulong 2 head_only
+    ret
+  end
   rb_reset
   rb_str ht_act_ok
   rb_u64 id
+  rb_str ht_undo_rest
+  rb_bool (eq (get g_st ulong 14) ulong 1)
   rb_str ht_act_ok2
   rb_u64 (get ts_rev ulong 0)
   rb_ch uchar 125
@@ -830,6 +918,8 @@ fn handle_voice_stt fd int head_only bool to void
   rb_str ht_stt_ok1
   rb_bool ok
   rb_str ht_stt_ok2
+  rb_tok co_j_v_engs (get db_voice_eng ulong 0)
+  rb_str ht_stt_ok2b
   if lt rn long 0
     rb_u64 ulong 127
   else
@@ -959,6 +1049,8 @@ fn handle_voice_tts fd int head_only bool to void
   rb_str ht_tts_ok1
   rb_bool ok
   rb_str ht_tts_ok2
+  rb_tok co_j_v_engs (add ulong 2 (get db_voice_eng ulong 1))
+  rb_str ht_tts_ok2b
   if lt rn long 0
     rb_u64 ulong 127
   else
@@ -980,6 +1072,7 @@ fn handle_voice_turn fd int head_only bool to void
   end
   toff = get g_st ulong 8
   tlen = get g_st ulong 9
+  do_disp = dp_find_om_token toff tlen
   tid = co_create_task toff tlen ulong 0
   qlen = db_call_qwen4 toff tlen
   rb_reset
@@ -1001,6 +1094,9 @@ fn handle_voice_turn fd int head_only bool to void
   rb_ch uchar 125
   rb_ch uchar 10
   send_http fd ulong 0 ulong 4 head_only
+  if and do_disp (and (gt tid ulong 0) (not os_is_test_mode))
+    dp_spawn_worker fd tid
+  end
 end
 
 fn sse_send_state fd int do_probe bool to bool
@@ -1026,8 +1122,8 @@ fn handle_sse_stream fd int to void
   end
   last_sz = ts_store_size_quick
   ticks = ulong 0
-  while lt ticks ulong 600 bound 600
-    os_sleep_ms ulong 500
+  while lt ticks ulong 1500 bound 1500
+    os_sleep_ms ulong 200
     cur_sz = ts_store_size_quick
     if ne cur_sz last_sz
       last_sz = cur_sz
@@ -1035,7 +1131,7 @@ fn handle_sse_stream fd int to void
         break
       end
     else
-      if eq (rem ticks ulong 10) ulong 9
+      if eq (rem ticks ulong 25) ulong 24
         hb_reset
         hb_str ht_sse_ping
         w = os_net_write_hdr fd ulong 0 (get g_hlen ulong 0)
@@ -1206,6 +1302,10 @@ fn handle_api_post fd int head_only bool to bool
   end
   if url_eq_tok ht_routes ulong 14
     handle_voice_turn fd head_only
+    ret true
+  end
+  if url_eq_tok ht_routes ulong 17
+    handle_tasks_apply fd head_only
     ret true
   end
   ret false

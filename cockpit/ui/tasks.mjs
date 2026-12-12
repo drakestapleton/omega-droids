@@ -84,12 +84,17 @@ export function fallbackThumbSvg(task) {
 }
 
 function taskSig(t) {
-  return [t.tab, t.stage, t.stage_label, t.attribution, t.title, t.step_text, t.undo_id, t.reply, t.safety, t.wire].join("\u0001");
+  return [
+    t.tab, t.stage, t.stage_label, t.attribution, t.title, t.step_text, t.undo_id,
+    t.reply, t.safety, t.wire, t.auto_dispatch, t.file_path, t.omc_rc, t.inspector_rc,
+    t.has_patch, t.applied, t.undo_sha, t.omc_error, t.inspector_output,
+    (t.before_lines || []).length, (t.after_lines || []).length
+  ].join("\u0001");
 }
 
 export class TaskRail {
-  constructor({ listEl, detailEl, tabsEl, tabInkEl, counts, toastEl, renderThumb, onSelectTask, onBackToList, onApprove, onUndo, onAdvance, onReply }) {
-    Object.assign(this, { listEl, detailEl, tabsEl, tabInkEl, counts, toastEl, renderThumb, onSelectTask, onBackToList, onApprove, onUndo, onAdvance, onReply });
+  constructor({ listEl, detailEl, tabsEl, tabInkEl, counts, toastEl, renderThumb, onSelectTask, onBackToList, onApprove, onApply, onUndo, onAdvance, onReply }) {
+    Object.assign(this, { listEl, detailEl, tabsEl, tabInkEl, counts, toastEl, renderThumb, onSelectTask, onBackToList, onApprove, onApply, onUndo, onAdvance, onReply });
     this.tasks = [];
     this.byId = new Map();
     this.activeTab = "all";
@@ -362,19 +367,24 @@ export class TaskRail {
     }
     await new Promise((r) => setTimeout(r, 560));
     try {
-      await this.onApprove?.(id);
-      this.toast(t);
+      if (t.has_patch && !t.applied && this.onApply) {
+        const res = await this.onApply(id);
+        if (res && res.ok) this.toast(t, "Patch applied (OMBTJ01 undoable)");
+      } else {
+        await this.onApprove?.(id);
+        this.toast(t);
+      }
     } finally {
       this.checking.delete(id);
     }
   }
 
-  toast(t) {
+  toast(t, label = "Marked done") {
     if (!this.toastEl) return;
     clearTimeout(this.toastTimer);
     this.toastEl.innerHTML = `
       <span class="t-check"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M3.5 8.4 6.6 11.4 12.6 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      <span class="t-msg">Marked done <span>· ${esc(t.title)}</span></span>
+      <span class="t-msg">${esc(label)} <span>· ${esc(t.title)}</span></span>
       <button type="button" data-undo="${t.id}">Undo</button>`;
     this.toastEl.querySelector("button").onclick = () => {
       this.hideToast();
@@ -429,6 +439,22 @@ export class TaskRail {
     const pos = Math.max(0, order.findIndex((t) => t.id === this.selectedId));
     const next = order[(pos + delta + order.length) % order.length];
     if (next) this.openTaskById(next.id, delta);
+  }
+
+  async applyFromDetail(id) {
+    const btn = this.detailEl.querySelector("#d-apply");
+    const t = this.byId.get(id);
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Applying & verifying…";
+    }
+    const res = await this.onApply?.(id);
+    if (res && res.ok) {
+      if (t) this.toast(t, "Patch applied (OMBTJ01 undoable)");
+    } else if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Approve & Apply Patch";
+    }
   }
 
   async approveFromDetail(id) {
@@ -493,7 +519,9 @@ export class TaskRail {
         <div class="d-badges">
           <span class="chip chip-${attrKey(task.attribution)}" title="Who actually did this work">${esc(task.attribution)}</span>
           <span class="chip chip-muted" title="Write guardrail">${esc(task.safety || "OMCG01")}</span>
-          <span class="chip chip-undo" title="Undo journal">OMBTJ01 ${task.undo_id ? `#${task.undo_id} undoable` : "armed"}</span>
+          <span class="chip chip-undo" title="Undo journal">OMBTJ01 ${task.undo_sha ? esc(task.undo_sha) : task.undo_id ? `#${task.undo_id} undoable` : "armed"}</span>
+          ${task.omc_rc != null ? `<span class="chip chip-${task.omc_rc === 0 ? "ok" : "muted"}">omc rc=${task.omc_rc}</span>` : ""}
+          ${task.inspector_rc != null ? `<span class="chip chip-${task.inspector_rc === 0 ? "ok" : "muted"}">${task.inspector_rc === 0 ? "inspector CLEAN" : `inspector rc=${task.inspector_rc}`}</span>` : ""}
           <span class="chip chip-${st.key === "ready" ? "ok" : st.key === "working" ? "info" : "muted"}">${esc(st.label)}</span>
         </div>
         <div class="d-progress">
@@ -503,15 +531,20 @@ export class TaskRail {
         </div>
         <div class="receipt">
           <div class="receipt-k"><span>Latest step</span><span class="tnum">#${task.id} · stage ${task.stage}/6</span></div>
+          ${task.file_path ? `<div class="receipt-wire">${esc(task.file_path)}</div>` : ""}
           <div class="receipt-v">${esc(cleanStep(task) || task.reply || "No receipt yet.")}</div>
           ${task.reply && task.reply !== cleanStep(task) ? `<div class="receipt-note"><span>Note</span>${esc(task.reply)}</div>` : ""}
           <div class="receipt-wire">${esc(task.wire || "")}</div>
         </div>
         <div class="d-cta">
-          ${resolved
-            ? `<button class="btn btn-undo" id="d-undo" type="button">Undo · reopen task</button>`
+          ${resolved || task.applied
+            ? `<button class="btn btn-undo" id="d-undo" type="button">Undo (OMBTJ01)${task.applied ? " · restore original file" : " · reopen task"}</button>`
+            : task.has_patch
+            ? `<button class="btn btn-primary btn-approve" id="d-apply" type="button"><svg class="btn-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.4 6.6 11.4 12.6 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Approve &amp; Apply Patch</button>`
+            : task.auto_dispatch && task.stage < 6
+            ? `<span class="chip chip-info">Auto-dispatching via pure-OM worker…</span>`
             : `<button class="btn btn-primary btn-approve" id="d-approve" type="button"><svg class="btn-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.4 6.6 11.4 12.6 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Approve &amp; Mark as Done</button>`}
-          ${!resolved && task.stage < 6 ? `<button class="btn btn-quiet" id="d-advance" type="button" title="Manually move to the next stage. This does not run omc or omega-inspector.">Advance (manual)</button>` : ""}
+          ${!resolved && !task.auto_dispatch && task.stage < 6 ? `<button class="btn btn-quiet" id="d-advance" type="button" title="Manually move to the next stage. This does not run omc or omega-inspector.">Advance (manual)</button>` : ""}
         </div>
         <div>
           <button class="ladder-btn" id="d-ladder-btn" type="button" aria-expanded="${this.ladderOpen}">${CHEV}<span class="tnum">${earlier} earlier step${earlier === 1 ? "" : "s"}</span></button>
@@ -539,7 +572,9 @@ export class TaskRail {
       this.detailSig = taskSig(task) + `|${pos}/${total}|${this.ladderOpen}`;
     };
     const quick = $(".d-quick [data-act]");
-    if (quick) quick.onclick = () => (quick.dataset.act === "approve" ? this.approveFromDetail(task.id) : this.onUndo?.(task.id));
+    if (quick) quick.onclick = () => (quick.dataset.act === "approve" ? (task.has_patch && !task.applied ? this.applyFromDetail(task.id) : this.approveFromDetail(task.id)) : this.onUndo?.(task.id));
+    const appBtn = $("#d-apply");
+    if (appBtn) appBtn.onclick = () => this.applyFromDetail(task.id);
     const ap = $("#d-approve");
     if (ap) ap.onclick = () => this.approveFromDetail(task.id);
     const un = $("#d-undo");

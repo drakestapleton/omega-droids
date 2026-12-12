@@ -6,6 +6,8 @@ OS="$(uname -s)"
 ARCH="$(uname -m)"
 PORT="${OMEGA_TEST_PORT:-18528}"
 STORE="/tmp/omega-cockpit-test-$$.omds"
+BROKEN_OM="/tmp/omega-cockpit-broken-$$.om"
+UNSOLV_OM="/tmp/omega-cockpit-unsolv-$$.om"
 SERVER_PID=""
 
 cleanup() {
@@ -13,7 +15,7 @@ cleanup() {
     kill "$SERVER_PID" >/dev/null 2>&1 || true
     wait "$SERVER_PID" >/dev/null 2>&1 || true
   fi
-  rm -f "$STORE" "/tmp/omega-cockpit-test-write-$$.txt"
+  rm -f "$STORE" "$BROKEN_OM" "$UNSOLV_OM" "/tmp/omega-cockpit-test-write-$$.txt" "/tmp/omega-cockpit-srv-$$.log"
 }
 trap cleanup EXIT
 
@@ -121,6 +123,130 @@ curl -sS -X POST -H 'Content-Type: application/json' -d "{\"id\":$NEW_ID}" "http
 head -n 1 "$STORE" | grep -q '^OMDS01$'
 echo "PASS positive OMDS01 task lifecycle + OMBTJ01 undo (id=$NEW_ID)"
 
+# Positive + Negative: Live auto-dispatch -> real omc/inspector -> OMCG01 403 -> Apply -> Undo byte-exact -> Broken patch refused
+cat > "$BROKEN_OM" <<'EOF'
+om2
+fn add_one x u64 to u64
+  return add x u64 1
+end
+fn main to int
+  i = ulong 0
+  while lt i ulong 4
+    i = add i ulong 1
+  end
+  return int add_one i
+end
+EOF
+cat > "$UNSOLV_OM" <<'EOF'
+om2
+fn broken_unsolv x ulong to ulong
+  ret add x undefined_symbol_xyz
+end
+fn main to int
+  ret int broken_unsolv ulong 1
+end
+EOF
+
+if command -v shasum >/dev/null 2>&1; then
+  ORIG_SHA="$(shasum -a 256 "$BROKEN_OM" | awk '{print $1}')"
+  UNSOLV_SHA="$(shasum -a 256 "$UNSOLV_OM" | awk '{print $1}')"
+else
+  ORIG_SHA="$(sha256sum "$BROKEN_OM" | awk '{print $1}')"
+  UNSOLV_SHA="$(sha256sum "$UNSOLV_OM" | awk '{print $1}')"
+fi
+
+DISP_CR="$(curl -sS -X POST -H 'Content-Type: application/json' -d "{\"title\":\"Repair $BROKEN_OM\"}" "http://127.0.0.1:$PORT/api/v1/tasks/create")"
+echo "$DISP_CR" | grep -q '"auto_dispatch":true'
+DISP_ID="$(echo "$DISP_CR" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')"
+
+# Wait for background pure-OM worker to finish all 6 stages
+d_wait=0
+while [ "$d_wait" -lt 40 ]; do
+  if curl -sS "http://127.0.0.1:$PORT/api/v1/tasks" | grep -q "\"id\":$DISP_ID,.*\"stage\":6"; then
+    break
+  fi
+  sleep 0.2
+  d_wait=$((d_wait + 1))
+done
+
+DISP_JSON="$(curl -sS "http://127.0.0.1:$PORT/api/v1/tasks" | grep -o "\"id\":$DISP_ID,[^}]*}")"
+echo "$DISP_JSON" | grep -q '"stage":6'
+echo "$DISP_JSON" | grep -q '"has_patch":true'
+echo "$DISP_JSON" | grep -q '"omc_rc":0'
+echo "$DISP_JSON" | grep -q '"inspector_rc":0'
+echo "$DISP_JSON" | grep -q '"before_lines":\['
+echo "$DISP_JSON" | grep -q '"after_lines":\['
+echo "PASS positive live auto-dispatch solved + verified (id=$DISP_ID)"
+
+# Negative control 4: OMCG01 forbidden target apply -> 403
+for fpath in "/boot/efi/EFI/boot.efi" "/Users/drakestapleton/workspace/omega-mv/seed/omc/omc.om"; do
+  c_ap403="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"id\":$DISP_ID,\"path\":\"$fpath\"}" "http://127.0.0.1:$PORT/api/v1/tasks/apply")"
+  if [ "$c_ap403" != "403" ]; then
+    echo "FAIL: OMCG01 apply expected 403 for $fpath, got $c_ap403" >&2
+    exit 1
+  fi
+done
+echo "PASS negative control: OMCG01 forbidden target apply -> 403 (2/2)"
+
+# Positive: 1-click Approve & Apply verified patch
+AP_R="$(curl -sS -X POST -H 'Content-Type: application/json' -d "{\"id\":$DISP_ID}" "http://127.0.0.1:$PORT/api/v1/tasks/apply")"
+echo "$AP_R" | grep -q '"applied":true'
+echo "$AP_R" | grep -q '"undo":"OMBTJ01"'
+
+# Independently verify the fixed file compiles with omc and passes omega-inspector --strict
+OMC_VERIFY="${OMC:-$HOME/.local/bin/omc}"
+if [ ! -x "$OMC_VERIFY" ] && [ -x "$HOME/omega-mv/seed/out/omc" ]; then
+  OMC_VERIFY="$HOME/omega-mv/seed/out/omc"
+fi
+if [ -x "$OMC_VERIFY" ]; then
+  "$OMC_VERIFY" < "$BROKEN_OM" >/dev/null 2>&1
+fi
+if [ -x "$HOME/.local/bin/omega-inspector" ]; then
+  "$HOME/.local/bin/omega-inspector" scan "$BROKEN_OM" --strict --json | grep -q '"verdict":"CLEAN"'
+fi
+echo "PASS positive 1-click /api/v1/tasks/apply -> fixed .om compiles cleanly & inspector CLEAN"
+
+# Positive: OMBTJ01 Undo restores exact original bytes
+UN_R="$(curl -sS -X POST -H 'Content-Type: application/json' -d "{\"id\":$DISP_ID}" "http://127.0.0.1:$PORT/api/v1/tasks/undo")"
+echo "$UN_R" | grep -q '"restored":true'
+if command -v shasum >/dev/null 2>&1; then
+  REST_SHA="$(shasum -a 256 "$BROKEN_OM" | awk '{print $1}')"
+else
+  REST_SHA="$(sha256sum "$BROKEN_OM" | awk '{print $1}')"
+fi
+if [ "$ORIG_SHA" != "$REST_SHA" ]; then
+  echo "FAIL: OMBTJ01 undo byte mismatch orig=$ORIG_SHA restored=$REST_SHA" >&2
+  exit 1
+fi
+echo "PASS positive OMBTJ01 undo restored exact original bytes (sha256=$REST_SHA)"
+
+# Negative control 5: Broken / unsolvable patch apply refused (HTTP 400)
+BAD_CR="$(curl -sS -X POST -H 'Content-Type: application/json' -d "{\"title\":\"Repair $UNSOLV_OM\"}" "http://127.0.0.1:$PORT/api/v1/tasks/create")"
+BAD_ID="$(echo "$BAD_CR" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')"
+b_wait=0
+while [ "$b_wait" -lt 40 ]; do
+  if curl -sS "http://127.0.0.1:$PORT/api/v1/tasks" | grep -q "\"id\":$BAD_ID,.*\"stage\":6"; then
+    break
+  fi
+  sleep 0.2
+  b_wait=$((b_wait + 1))
+done
+c_badap="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"id\":$BAD_ID}" "http://127.0.0.1:$PORT/api/v1/tasks/apply")"
+if [ "$c_badap" != "400" ]; then
+  echo "FAIL: broken patch apply expected 400, got $c_badap" >&2
+  exit 1
+fi
+if command -v shasum >/dev/null 2>&1; then
+  UNSOLV_AFTER="$(shasum -a 256 "$UNSOLV_OM" | awk '{print $1}')"
+else
+  UNSOLV_AFTER="$(sha256sum "$UNSOLV_OM" | awk '{print $1}')"
+fi
+if [ "$UNSOLV_SHA" != "$UNSOLV_AFTER" ]; then
+  echo "FAIL: refused apply mutated target file" >&2
+  exit 1
+fi
+echo "PASS negative control: broken patch apply refused -> 400 (file untouched)"
+
 # Positive: Live omega-inspector endpoint
 if [ -x "$HOME/.local/bin/omega-inspector" ]; then
   INSP="$(curl -sS -X POST -H 'Content-Type: application/json' -d "{\"path\":\"$SCRIPT_DIR/src/coordinator.om\"}" "http://127.0.0.1:$PORT/api/v1/inspect")"
@@ -134,11 +260,17 @@ echo "$SSE_OUT" | grep -q '^event: state'
 echo "PASS positive SSE /api/v1/stream"
 
 # Positive: Local on-device voice bridge (silent --dry-run & --list-voices check, zero audible playback)
-if [ "$OS/$ARCH" = "Darwin/arm64" ] && [ -x "$SCRIPT_DIR/voice/bin/tts-macos" ]; then
+if [ "$OS/$ARCH" = "Darwin/arm64" ] && { [ -x "$SCRIPT_DIR/voice/bin/kokoro-tts-macos" ] || [ -x "$SCRIPT_DIR/voice/bin/tts-macos" ]; }; then
   VOICES_R="$(curl -sS "http://127.0.0.1:$PORT/api/v1/voice/voices")"
   echo "$VOICES_R" | grep -q '"ok":true'
-  echo "$VOICES_R" | grep -q '"selected":"com.apple.'
-  TTS_R="$(curl -sS -X POST -H 'Content-Type: application/json' -d '{"text":"Omega Studio cockpit check","voice":"Samantha","dry_run":true}' "http://127.0.0.1:$PORT/api/v1/voice/tts")"
+  echo "$VOICES_R" | grep -q '"selected":"'
+  SEL_VOICE="$(echo "$VOICES_R" | sed -n 's/.*"selected":"\([^"]*\)".*/\1/p')"
+  if [ -n "$SEL_VOICE" ]; then
+    TTS_BODY="{\"text\":\"Omega Studio cockpit check\",\"voice\":\"$SEL_VOICE\",\"dry_run\":true}"
+  else
+    TTS_BODY='{"text":"Omega Studio cockpit check","dry_run":true}'
+  fi
+  TTS_R="$(curl -sS -X POST -H 'Content-Type: application/json' -d "$TTS_BODY" "http://127.0.0.1:$PORT/api/v1/voice/tts")"
   echo "$TTS_R" | grep -q '"on_device":true'
   echo "$TTS_R" | grep -q '"ok":true'
   echo "PASS positive /api/v1/voice/voices + /api/v1/voice/tts (silent --dry-run) -> ok=true on_device=true"

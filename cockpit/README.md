@@ -10,9 +10,9 @@
 
 | Layer | Implementation | Key Properties |
 |---|---|---|
-| **Hub Backend (`cockpit/src/`)** | `mac_control.om` (Darwin ARM64) · `hub_main.om` (Linux AArch64) · `task_store.om` · `droid_bridge.om` · `coordinator.om` · `hub_http.om` | Dual-target `a64macos` (Omega NG Mach-O) + `a64linux` (static ELF via `omc`). Zero C, zero Python, zero Node, zero `node_modules`. Passes `omega-inspector scan --strict` (`0` hazards). |
+| **Hub Backend (`cockpit/src/`)** | `mac_control.om` (Darwin ARM64) · `hub_main.om` (Linux AArch64) · `task_store.om` · `droid_bridge.om` · `coordinator.om` · `dispatcher.om` · `hub_http.om` | Dual-target `a64macos` (Omega NG Mach-O) + `a64linux` (static ELF via `omc`). Non-blocking live auto-dispatch worker streams Stages 1–6 over SSE, stages verified `.om` diffs, logs Qwen4 rescues to `~/.local/share/omega-droids/flywheel/live_rescues.omds`, and enforces `OMCG01` apply + `OMBTJ01` byte-exact undo. Zero C, zero Python, zero Node, zero `node_modules`. Passes `omega-inspector scan --strict` (`0` hazards). |
 | **Native macOS Launcher** | `cockpit/src/studio_app_macos.om` | Native Apple Silicon ARM64 Mach-O AppKit window (`OMEGA_HUD_CHECK=1` verified, zero Electron). |
-| **On-Device Voice (`cockpit/voice/`)** | `stt-macos` (`SFSpeechURLRecognitionRequest`, `requiresOnDeviceRecognition=YES`) · `tts-macos` (`AVSpeechSynthesizer`) | Zero Chrome Web Speech API, zero cloud audio telemetry. Browser captures local 16 kHz mono WebAudio PCM WAV and posts to `127.0.0.1 /api/v1/voice/stt`. |
+| **On-Device Voice (`cockpit/voice/`)** | Auto-prefers pure-OM `whisper-stt-macos` & `kokoro-tts-macos` when present, with clean fallback to `stt-macos` (`SFSpeechURLRecognitionRequest`, `requiresOnDeviceRecognition=YES`) & `tts-macos` (`AVSpeechSynthesizer`) | Zero Chrome Web Speech API, zero cloud audio telemetry. Browser captures local 16 kHz mono WebAudio PCM WAV and posts to `127.0.0.1 /api/v1/voice/stt`. |
 | **Frontend (`cockpit/ui/`)** | `index.html`, `studio.css`, `app.mjs`, `stage.mjs`, `voice.mjs`, `tasks.mjs` | Pure vanilla HTML/CSS/ESM/Canvas, zero trackers, zero external CDNs, mouse-first controls, built-in `?` tutorial with 1-click presets. |
 | **Persistence & Safety** | `OMDS01` append-only store · `OMBTJ01` undo journal · `OMCG01` write guardrails | Refuses path traversal (`403`), malformed JSON (`400`), and forbidden writes (`/boot/efi`, `efivars`, `.git/`, `omega-mv`, `.sp2`, `:18097` TinyStories -> `403`). |
 
@@ -57,3 +57,7 @@ OMEGA_OPEN_BROWSER=1 cockpit/bin/omega-studio-app-macos
   - `GET /../etc/passwd` & `/%2e%2e/etc/passwd` -> `HTTP 403`
   - `POST /api/v1/tasks/create` malformed JSON -> `HTTP 400`
   - `POST /api/v1/write` to `/boot/efi/EFI/boot.efi`, `/etc/passwd`, `../escape.txt`, `omega-mv/...`, `evil.sp2` -> `HTTP 403` (`OMCG01`)
+  - `POST /api/v1/tasks/apply` to forbidden targets (`/boot/efi/EFI/boot.efi`, `omega-mv/...`) -> `HTTP 403` (`OMCG01`)
+  - `POST /api/v1/tasks/apply` on unverified/broken `.om` patch -> `HTTP 400` (`patch_verification_failed`, file untouched)
+- **Verified live daily-driver dispatch (`test_cockpit.sh`):**
+  - Deliberately broken `.om` file -> `POST /api/v1/tasks/create` -> non-blocking worker streams Stages 1–6 over SSE -> real `omc` (`rc=0`) + `omega-inspector --strict` (`CLEAN`) -> `POST /api/v1/tasks/apply` writes verified patch under `OMCG01` -> `POST /api/v1/tasks/undo` restores exact original file SHA-256 byte-for-byte (`OMBTJ01`).

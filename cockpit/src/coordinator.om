@@ -43,7 +43,22 @@ text co_j_t10 ",\"title\":\""
 text co_j_t11 "\",\"step_text\":\""
 text co_j_t12 "\",\"wire\":\""
 text co_j_t13 "\",\"reply\":\""
-text co_j_t14 "\"}"
+text co_j_t14 "\",\"auto_dispatch\":"
+text co_j_t15 ",\"file_path\":\""
+text co_j_t16 "\",\"omc_rc\":"
+text co_j_t17 ",\"inspector_rc\":"
+text co_j_t18 ",\"omc_error\":\""
+text co_j_t19 "\",\"inspector_output\":\""
+text co_j_t20 "\",\"undo_sha\":\""
+text co_j_t21 "\",\"has_patch\":"
+text co_j_t22 ",\"applied\":"
+text co_j_t23 ",\"before_lines\":"
+text co_j_t24 ",\"after_lines\":"
+text co_j_null "null"
+text co_j_empty_arr "[]"
+text co_j_stt_e ",\"stt_engine\":\""
+text co_j_tts_e "\",\"tts_engine\":\""
+text co_j_v_engs "stt-macos|whisper-stt-macos|tts-macos|kokoro-tts-macos"
 
 text co_j_m1 "{\"total_tasks\":"
 text co_j_m2 ",\"tier0_tasks\":"
@@ -65,7 +80,7 @@ text co_j_p4 ",\"omc\":"
 text co_j_p5 ",\"omega_inspector\":"
 text co_j_p6 ",\"stt_macos\":"
 text co_j_p7 ",\"tts_macos\":"
-text co_j_p8 ",\"coordinator_model\":\"qwen4-35b-a3b-nvfp4\",\"mux_batch\":8,\"tinystories_blocked\":true}"
+text co_j_p8 "\",\"coordinator_model\":\"qwen4-35b-a3b-nvfp4\",\"mux_batch\":8,\"tinystories_blocked\":true}"
 
 text co_j_nodes "[{\"id\":\"spark\",\"name\":\"DGX Spark GB10\",\"role\":\"Coordinator + Training\",\"addr\":\"192.168.1.108\",\"services\":[\"qwen4 :18090 B=8\",\"fleetd :18500\",\"droid :18098\"],\"online\":"
 text co_j_n2 "},{\"id\":\"macbook\",\"name\":\"MacBook ARM64\",\"role\":\"Omega Studio Cockpit + On-Device Voice\",\"addr\":\"127.0.0.1\",\"services\":[\"hub pure-OM2\",\"stt-macos\",\"tts-macos\",\"omc\"],\"online\":true},{\"id\":\"pi5\",\"name\":\"Raspberry Pi 5 Hub\",\"role\":\"OMKP v2 STARK Edge + Interplane\",\"addr\":\"192.168.1.192\",\"services\":[\"stark :9490\",\"interplane.io\",\"0x88B5 L2\"],\"online\":"
@@ -78,7 +93,7 @@ text co_j_s4 ",\"probes\":"
 text co_j_s5 ",\"metrics\":"
 text co_j_s6 ",\"nodes\":"
 text co_j_s7 ",\"tasks\":"
-text co_j_s8 ",\"measured\":true,\"benchmarks\":{\"gpu_scope\":\"FULL_WORKLOAD_GPU_PASS\",\"gpu_rounds\":25,\"nvidia_mods\":0,\"xid_delta\":0,\"qwen4_voice\":{\"cold_load_ms\":12611,\"warm_b1_ms\":1108,\"warm_b4_ms\":3543,\"warm_b4_wall_ms\":7259},\"repair_500\":{\"n\":500,\"pass1\":219,\"pass1_pct\":43.8,\"pass8\":282,\"pass8_pct\":56.4,\"baseline_n\":30,\"baseline_pass1_pct\":3.3,\"baseline_pass8_pct\":6.7,\"val_u6_start\":1096711,\"val_u6_end\":862983,\"sp2_sha256\":\"66cad6c9a47b29056a27446e104c311315cc410bc0870c1e7d0e0837ea7846a3\"},\"bench_165\":{\"n\":165,\"pass1\":24,\"pass1_pct\":14.5,\"baseline_pass1\":23,\"compile\":159},\"synth_300\":{\"n\":300,\"pass1\":4,\"pass1_pct\":1.3,\"pass8\":10,\"pass8_pct\":3.3,\"val_u6_start\":387887,\"val_u6_end\":313964,\"sp2_sha256\":\"8c98c7e4fedb9d15bee9212315a413397b6eaeda0d6a0715254f1e5ee0d2b279\"},\"cascade_repair\":{\"n\":60,\"solved\":29,\"solve_pct\":48.3,\"tier0\":9,\"tier0_avg_ms\":13,\"droid\":19,\"qwen4\":1,\"qwen4_ms\":19154,\"unsolved\":31,\"autonomous_solved_pct\":96.6,\"autonomous_pct\":46.7},\"cascade_synth\":{\"n\":50,\"solved\":1,\"solve_pct\":2.0,\"tier0\":0,\"droid\":1,\"droid_ms\":8342,\"qwen4\":0,\"unsolved\":49}},\"rounds\":[{\"round\":0,\"label\":\"Base champ_r17\",\"droid_share\":6.7,\"pass1\":3.3,\"pass8\":6.7,\"loss\":1.097},{\"round\":1,\"label\":\"Repair-500 SFT\",\"droid_share\":46.7,\"pass1\":43.8,\"pass8\":56.4,\"loss\":0.863},{\"round\":2,\"label\":\"bench165 Synth\",\"droid_share\":14.5,\"pass1\":14.5,\"pass8\":null,\"loss\":0.314},{\"round\":3,\"label\":\"Synth-300 OOD\",\"droid_share\":2.0,\"pass1\":1.3,\"pass8\":3.3,\"loss\":0.314}]}"
+text co_j_s8 ",\"measured\":true,\"benchmarks\":{\"gpu_scope\":\"FULL_WORKLOAD_GPU_PASS\",\"gpu_rounds\":28,\"nvidia_mods\":0,\"xid_delta\":0,\"qwen4_voice\":{\"cold_load_ms\":12611,\"warm_b1_ms\":1108,\"warm_b4_ms\":3543,\"warm_b4_wall_ms\":7259},\"repair_500\":{\"n\":500,\"pass1\":310,\"pass1_pct\":62.0,\"pass8\":377,\"pass8_pct\":75.4,\"baseline_n\":30,\"baseline_pass1_pct\":3.3,\"baseline_pass8_pct\":6.7,\"val_u6_start\":1356245,\"val_u6_end\":814170,\"sp2_sha256\":\"f92a3626e68bae3ca14a99f136d011245935b9be050dcad078d7b31f27412d4e\"},\"bench_165\":{\"n\":165,\"pass1\":22,\"pass1_pct\":13.3,\"baseline_pass1\":23,\"compile\":156},\"synth_300\":{\"n\":300,\"pass1\":116,\"pass1_pct\":38.7,\"pass8\":157,\"pass8_pct\":52.3,\"val_u6_start\":1270412,\"val_u6_end\":316740,\"sp2_sha256\":\"1814431509d6de974d6cd30beafeb137e6f773b6bf98c4ca593b5a00712cbfa2\"},\"cascade_repair\":{\"n\":60,\"solved\":38,\"solve_pct\":63.3,\"tier0\":9,\"tier0_avg_ms\":10,\"droid\":29,\"qwen4\":0,\"qwen4_ms\":0,\"unsolved\":22,\"autonomous_solved_pct\":100.0,\"autonomous_pct\":63.3},\"cascade_synth\":{\"n\":50,\"solved\":28,\"solve_pct\":56.0,\"tier0\":0,\"droid\":25,\"droid_ms\":3300,\"qwen4\":3,\"unsolved\":22,\"autonomous_solved_pct\":89.3,\"autonomous_pct\":50.0}},\"rounds\":[{\"round\":0,\"label\":\"Base champ_r17\",\"droid_share\":6.7,\"pass1\":3.3,\"pass8\":6.7,\"loss\":1.356},{\"round\":1,\"label\":\"Wave 1 Repair\",\"droid_share\":46.7,\"pass1\":43.8,\"pass8\":56.4,\"loss\":0.863},{\"round\":2,\"label\":\"Wave 2 Repair\",\"droid_share\":63.3,\"pass1\":62.0,\"pass8\":75.4,\"loss\":0.814},{\"round\":3,\"label\":\"Wave 2 Synth\",\"droid_share\":50.0,\"pass1\":38.7,\"pass8\":52.3,\"loss\":0.317},{\"round\":4,\"label\":\"bench165\",\"droid_share\":13.3,\"pass1\":13.3,\"pass8\":null,\"loss\":0.317}]}"
 
 fn tok_start tbl view uchar * idx ulong to ulong
   n = len tbl
@@ -229,6 +244,97 @@ fn rb_json_slice_reply idx ulong to void
   for i ulong n bound 192
     rb_json_esc_ch (get ts_reply (add base i))
   end
+end
+
+fn rb_json_slice_file idx ulong to void
+  base = mul idx ulong 256
+  n = get ts_file_len idx
+  for i ulong n bound 256
+    rb_json_esc_ch (get ts_file (add base i))
+  end
+end
+
+fn rb_json_slice_sha idx ulong to void
+  base = mul idx ulong 32
+  n = get ts_undo_sha_len idx
+  for i ulong n bound 32
+    rb_json_esc_ch (get ts_undo_sha (add base i))
+  end
+end
+
+fn rb_json_slice_oerr idx ulong to void
+  base = mul idx ulong 160
+  n = get ts_omc_err_len idx
+  for i ulong n bound 160
+    rb_json_esc_ch (get ts_omc_err (add base i))
+  end
+end
+
+fn rb_json_slice_iout idx ulong to void
+  base = mul idx ulong 160
+  n = get ts_insp_out_len idx
+  for i ulong n bound 160
+    rb_json_esc_ch (get ts_insp_out (add base i))
+  end
+end
+
+fn rb_rc_or_null v ulong to void
+  if eq v ulong 999
+    rb_str co_j_null
+  else
+    rb_u64 v
+  end
+end
+
+fn rb_emit_io_line start ulong endp ulong first bool to void
+  if not first
+    rb_ch uchar 44
+  end
+  rb_ch uchar 34
+  lim = endp
+  if gt lim start
+    if eq (get g_io (sub lim ulong 1)) uchar 13
+      lim = sub lim ulong 1
+    end
+  end
+  i = start
+  while lt i lim bound 512
+    rb_json_esc_ch (get g_io i)
+    i = add i ulong 1
+  end
+  rb_ch uchar 34
+end
+
+fn rb_emit_stage_lines id ulong kind ulong to void
+  plen = ts_stage_path id kind
+  fd = os_open_ro plen
+  if lt fd long 0
+    rb_str co_j_empty_arr
+    ret
+  end
+  r = os_read_io (int fd) ulong 4096
+  os_close (int fd)
+  if le r long 0
+    rb_str co_j_empty_arr
+    ret
+  end
+  tot = ulong r
+  rb_ch uchar 91
+  cur = ulong 0
+  cnt = ulong 0
+  i = ulong 0
+  while and (lt i tot) (lt cnt ulong 120) bound 4096
+    if eq (get g_io i) uchar 10
+      rb_emit_io_line cur i (eq cnt ulong 0)
+      cnt = add cnt ulong 1
+      cur = add i ulong 1
+    end
+    i = add i ulong 1
+  end
+  if and (lt cur tot) (lt cnt ulong 120)
+    rb_emit_io_line cur tot (eq cnt ulong 0)
+  end
+  rb_ch uchar 93
 end
 
 fn rb_json_out n ulong to void
@@ -445,6 +551,40 @@ fn co_advance_task id ulong to ulong
   ret st
 end
 
+fn co_emit_one_task_ext idx ulong to void
+  rb_str co_j_t14
+  rb_bool (eq (get ts_auto idx) ulong 1)
+  rb_str co_j_t15
+  rb_json_slice_file idx
+  rb_str co_j_t16
+  rb_rc_or_null (get ts_omc_rc idx)
+  rb_str co_j_t17
+  rb_rc_or_null (get ts_insp_rc idx)
+  rb_str co_j_t18
+  rb_json_slice_oerr idx
+  rb_str co_j_t19
+  rb_json_slice_iout idx
+  rb_str co_j_t20
+  rb_json_slice_sha idx
+  rb_str co_j_t21
+  rb_bool (eq (get ts_has_patch idx) ulong 1)
+  rb_str co_j_t22
+  rb_bool (eq (get ts_applied idx) ulong 1)
+  rb_str co_j_t23
+  if gt (get ts_file_len idx) ulong 0
+    rb_emit_stage_lines (get ts_id idx) ulong 0
+  else
+    rb_str co_j_empty_arr
+  end
+  rb_str co_j_t24
+  if gt (get ts_file_len idx) ulong 0
+    rb_emit_stage_lines (get ts_id idx) ulong 1
+  else
+    rb_str co_j_empty_arr
+  end
+  rb_ch uchar 125
+end
+
 fn co_emit_one_task idx ulong to void
   rb_str co_j_t1
   rb_u64 (get ts_id idx)
@@ -480,7 +620,7 @@ fn co_emit_one_task idx ulong to void
   rb_json_slice_wire idx
   rb_str co_j_t13
   rb_json_slice_reply idx
-  rb_str co_j_t14
+  co_emit_one_task_ext idx
 end
 
 fn co_emit_tasks_array to void
@@ -568,6 +708,10 @@ fn co_emit_probes_obj to void
   rb_bool (eq (get db_probe ulong 5) ulong 1)
   rb_str co_j_p7
   rb_bool (eq (get db_probe ulong 6) ulong 1)
+  rb_str co_j_stt_e
+  rb_tok co_j_v_engs (get db_voice_eng ulong 0)
+  rb_str co_j_tts_e
+  rb_tok co_j_v_engs (add ulong 2 (get db_voice_eng ulong 1))
   rb_str co_j_p8
 end
 

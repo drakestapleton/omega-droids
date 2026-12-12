@@ -35,3 +35,5 @@ build_one() {
 
 build_one "$DIR/tts_macos.om" "$DIR/bin/tts-macos"
 build_one "$DIR/stt_ondevice_macos.om" "$DIR/bin/stt-macos"
+build_one "$DIR/whisper_stt_macos.om" "$DIR/bin/whisper-stt-macos"
+build_one "$DIR/kokoro_tts_macos.om" "$DIR/bin/kokoro-tts-macos"

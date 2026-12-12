@@ -5,6 +5,67 @@
 
 import { esc, attrKey, taskStatus, cleanStep, stagesHtml } from "/tasks.mjs";
 
+function parseOmcError(raw) {
+  const s = String(raw || "").trim();
+  if (!s || /^omc rc=0/i.test(s)) return null;
+  const m = s.match(/line\s+(\d+).*?error\s+(\d+)/i);
+  if (m) return { code: `omc error ${m[2]}`, line: Number(m[1]), message: s };
+  return { code: "omc", line: 1, message: s };
+}
+
+function buildLineDiff(beforeArr, afterArr) {
+  const b = Array.isArray(beforeArr) ? beforeArr : [];
+  const a = Array.isArray(afterArr) ? afterArr : [];
+  const m = b.length, n = a.length;
+  // Tiny LCS table for accurate line-level ctx/del/add markings (files capped at 120 lines)
+  const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] = b[i] === a[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const beforeLines = [];
+  const afterLines = [];
+  let i = 0, j = 0;
+  while (i < m || j < n) {
+    if (i < m && j < n && b[i] === a[j]) {
+      beforeLines.push({ ln: i + 1, kind: "ctx", text: b[i] });
+      afterLines.push({ ln: j + 1, kind: "ctx", text: a[j] });
+      i++; j++;
+    } else if (i < m && (j >= n || dp[i + 1][j] >= dp[i][j + 1])) {
+      beforeLines.push({ ln: i + 1, kind: "del", text: b[i] });
+      i++;
+    } else {
+      afterLines.push({ ln: j + 1, kind: "add", text: a[j] });
+      j++;
+    }
+  }
+  return { beforeLines, afterLines };
+}
+
+function hasRealDiff(task) {
+  return Boolean(task && ((Array.isArray(task.before_lines) && task.before_lines.length > 0) || (Array.isArray(task.after_lines) && task.after_lines.length > 0)));
+}
+
+function buildRealDiffData(task, state, fallbackInspectorOut) {
+  const { beforeLines, afterLines } = buildLineDiff(task.before_lines, task.after_lines);
+  let insp = String(task.inspector_output || "").trim();
+  if (!insp && task.inspector_rc === 0) insp = "CLEAN (0 hazards, rc=0)";
+  else if (!insp && task.inspector_rc != null) insp = `omega-inspector rc=${task.inspector_rc}`;
+  else if (!insp) insp = String(fallbackInspectorOut || "").trim();
+  return {
+    task,
+    state,
+    filePath: task.file_path || "task.om",
+    isDemo: false,
+    beforeLines,
+    afterLines,
+    omcError: parseOmcError(task.omc_error),
+    inspectorOutput: insp,
+    undoHash: task.undo_sha || ""
+  };
+}
+
 let figuresMod = null;
 let constMod = null;
 const ready = Promise.allSettled([
@@ -67,6 +128,14 @@ export class LiveStage {
       if (t) {
         this.activeTask = t;
         this._syncChrome(t);
+        if (t.figure === "diff" && hasRealDiff(t) && figuresMod?.renderOmDiffFigure) {
+          if (this.figureKind !== "real-diff") {
+            this.projectTask(t, true);
+          } else if (this.figure?.update) {
+            try { this.figure.update(buildRealDiffData(t, state, this.inspectorOut)); } catch (_) {}
+          }
+          return;
+        }
         if (this.figure?.update) {
           try { this.figure.update(t, state); } catch (_) { /* keep last good frame */ }
         } else if (!figuresMod) {
@@ -136,7 +205,7 @@ export class LiveStage {
 
     if (task.figure === "diff") {
       this.actionBtn.textContent = "Re-run omega-inspector";
-      this.actionBtn.onclick = () => this.onRunInspect?.();
+      this.actionBtn.onclick = () => this.onRunInspect?.(task.file_path || "");
       this.actionBtn.classList.remove("hidden");
     } else {
       this.actionBtn.classList.add("hidden");
@@ -155,11 +224,24 @@ export class LiveStage {
     this.figureHost.style.opacity = "";
     this.figureHost.style.transform = "";
 
+    if (task.figure === "diff" && hasRealDiff(task) && figuresMod?.renderOmDiffFigure) {
+      try {
+        this.figure = figuresMod.renderOmDiffFigure(this.figureHost, buildRealDiffData(task, this.state, this.inspectorOut), {
+          inspectorOutput: this.inspectorOut,
+          onRunInspect: (fp) => this.onRunInspect?.(fp || task.file_path || "")
+        });
+        this.figureKind = "real-diff";
+        return;
+      } catch (err) {
+        this.onError?.("figures", err);
+      }
+    }
+
     if (figuresMod?.renderStageFigure) {
       try {
         this.figure = figuresMod.renderStageFigure(this.figureHost, task, this.state, {
           inspectorOutput: this.inspectorOut,
-          onRunInspect: () => this.onRunInspect?.()
+          onRunInspect: (fp) => this.onRunInspect?.(fp || task.file_path || "")
         });
         this.figureKind = task.figure;
         return;

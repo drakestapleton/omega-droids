@@ -5,36 +5,43 @@ note Pure Seeded OM-2 Verified Repair Pair Generator for Omega Droids.
 note Reads train_split.tsv (disjoint from heldout-split), applies 6 seeded breaks
 note (missing_end, reserved_local, global_arg, get_arity, swapped_sub, off_by_one_bound),
 note verifies EVERY break FAILS omc (discards any break that still compiles),
-note extracts +/-12-line windows aligned to enclosing fn end, and emits NUL-delimited
-note records (end\n\x00) split at file-level into train (95%) and val (5%).
+note extracts tight error-centered windows (<=240 B prompt / <=115 tok) purely from
+note (broken.om, err_code, err_line), emits NUL-delimited records (note ok\n\x00)
+note split at file-level into train (95%) and val (5%), and optionally dumps
+note train-split broken tasks for RLVR expert iteration.
 note Includes --selftest-noop negative control proving compiling no-op breaks are discarded.
 
 const MAX_LINES ulong 1024
 const MIN_FILE_BYTES ulong 180
+const WIN_MAX_BYTES ulong 250
 
 global gState ulong 24
 note 0=nLines, 1=brkLen, 2=errCode, 3=errLine, 4=pkLen, 5=pkCnt
 note 6=trainPairs, 7=valPairs, 8=discarded, 9=maxPairs, 10=filesRead, 11=nSeenSha
+note 12=nBrkLines, 13=rlvrCnt, 14=maxRlvr, 15=winS, 16=winE, 17=relLine
 global gKindCnt ulong 8
 global gFds int 4
-note 0=fd_train, 1=fd_val
+note 0=fd_train, 1=fd_val, 2=fd_rlvr_man
 
 global gTrainTsv uchar 2048
 global gOmcPath uchar 2048
 global gOutTrain uchar 2048
 global gOutVal uchar 2048
 global gTmpDir uchar 2048
+global gRlvrDir uchar 2048
 global gPathA uchar 4096
 global gPathB uchar 4096
 global gPathC uchar 4096
-global gLens ulong 10
-note 0=tsv, 1=omc, 2=outTr, 3=outVal, 4=tmpDir, 5=pathA, 6=pathB, 7=pathC, 8=tsvBufLen
+global gLens ulong 12
+note 0=tsv, 1=omc, 2=outTr, 3=outVal, 4=tmpDir, 5=pathA, 6=pathB, 7=pathC, 8=tsvBufLen, 9=rlvrDir
 
 global gTsvBuf uchar 524288
 global gFileBuf uchar 32768
 global gBrkBuf uchar 32768
 global gLineOff ulong 1024
 global gLineLen ulong 1024
+global gBrkOff ulong 1024
+global gBrkLen ulong 1024
 global gFnStart ulong 1024
 global gFnEnd ulong 1024
 global gGlbName uchar 128
@@ -51,9 +58,9 @@ global gFixLen ulong 1
 global gTmpNum uchar 32
 global gZeroByte uchar 2
 
-global gSeenHash ulong 8192
+global gSeenHash ulong 16384
 
-text tUsage "usage: engine_mutate [--selftest-noop <omc> <tmp_dir>] | <train_split.tsv> <omc> <tmp_dir> <out_train.om> <out_val.om> <max_pairs>\n"
+text tUsage "usage: engine_mutate [--selftest-noop <omc> <tmp_dir>] | <train_split.tsv> <omc> <tmp_dir> <out_train.om> <out_val.om> <max_pairs> [rlvr_dir max_rlvr]\n"
 text tSelfNoop "--selftest-noop"
 text tNoopProg "om2\nfn f a ulong to ulong\nret add a 1\nend\n"
 text tNoopPass "SELFTEST_NOOP_PASS rejected=1 omc_rc=0 discarded\n"
@@ -79,7 +86,23 @@ text tOmcErr "error "
 text tNoteErr "note omc error "
 text tNoteLine " line "
 text tNoteBar "note | "
+text tNoteGt "note > "
+text tNoteNum "note "
+text tColonSp ": "
+text tNoteBad "note bad\n"
 text tNoteFix "note fix\n"
+text tNoteIns "note insert\n"
+text tNoteOk "note ok\n"
+text tNoteErr3Tok "note err3 tok="
+text tPatchI "I "
+text tConstPfx "const "
+text tTextPfx "text "
+text tNotePfx "note "
+text tRlvrMan "/manifest.tsv"
+text tRlvrTr "/tr"
+text tDotBrk ".broken.om"
+text tTab "\t"
+text tMsgRlvr " rlvr="
 text tTyUlong "ulong"
 text tTyLong "long"
 text tTyInt "int"
@@ -1140,64 +1163,26 @@ end
 
 fn seen_pair_check h ulong to bool
 n = get gState 11
-for i ulong n bound 8192
+for i ulong n bound 16384
 if eq get gSeenHash i h
 ret true
 end
 end
-if lt n 8192
+if lt n 16384
 put gSeenHash n h
 put gState 11 add n 1
 end
 ret false
 end
 
-fn build_pair_window kind ulong idx ulong to bool
-fs = get gFnStart idx
-fe = get gFnEnd idx
-if eq fe 0
-ret false
-end
-if lt fe fs
-ret false
-end
-ws = fs
-if gt idx add fs 12
-ws = sub idx 12
-end
-we = fe
-if gt fe add idx 12
-ret false
-end
-if gt sub we ws 24
-ret false
-end
-ec = get gState 2
-el = get gState 3
-rel = ulong 1
-if ge el add ws 1
-rel = add sub el add ws 1 1
-end
-wlines = add sub we ws 1
-if gt rel wlines
-rel = wlines
-end
-prm_clr
-prm_txt tNoteErr
-prm_num ec
-prm_txt tNoteLine
-prm_num rel
-prm_txt tNl
+fn index_brk_lines to void
 blen = get gState 1
-bwe = we
-if eq kind 0
-if gt bwe ws
-bwe = sub bwe 1
-end
-end
+nl = ulong 0
 pos = ulong 0
-lno = ulong 0
 while lt pos blen bound 2048
+if ge nl MAX_LINES
+break
+end
 ls = pos
 while lt pos blen bound 32768
 if eq get gBrkBuf pos 10
@@ -1205,36 +1190,601 @@ break
 end
 pos = add pos 1
 end
-ll = sub pos ls
-if ge lno ws
-if le lno bwe
-prm_txt tNoteBar
-prm_add_brk ls ll
-prm_txt tNl
-end
-end
-lno = add lno 1
+put gBrkOff nl ls
+put gBrkLen nl sub pos ls
+nl = add nl 1
 if lt pos blen
 pos = add pos 1
 end
-if gt lno bwe
+end
+put gState 12 nl
+end
+
+fn brk_eq_txt off ulong t view uchar * to bool
+tl = len t
+for i ulong tl bound 64
+if ne get gBrkBuf add off i get t i
+ret false
+end
+end
+ret true
+end
+
+fn brk_line_starts_fn li ulong to bool
+lo = get gBrkOff li
+ll = get gBrkLen li
+if lt ll 3
+ret false
+end
+ret brk_eq_txt lo tFnPfx
+end
+
+fn brk_line_is_topdecl li ulong to bool
+lo = get gBrkOff li
+ll = get gBrkLen li
+if ge ll 3
+if brk_eq_txt lo tFnPfx
+ret true
+end
+end
+if ge ll 7
+if brk_eq_txt lo tGlbPfx
+ret true
+end
+end
+if ge ll 6
+if brk_eq_txt lo tConstPfx
+ret true
+end
+end
+if ge ll 5
+if brk_eq_txt lo tTextPfx
+ret true
+end
+end
+ret false
+end
+
+fn brk_line_is_blank_or_note li ulong to bool
+lo = get gBrkOff li
+ll = get gBrkLen li
+p = ulong 0
+while lt p ll bound 256
+c = get gBrkBuf add lo p
+if ne c 32
+if ne c 9
 break
 end
 end
-prm_txt tNoteFix
-fix_clr
-for li ulong sub add we 1 ws bound 32
-ln = add ws li
-fix_add_file get gLineOff ln get gLineLen ln
-fix_nl
+p = add p 1
 end
-if ge get gPrmLen 0 1850
+if ge p ll
+ret true
+end
+if ge sub ll p 5
+if brk_eq_txt add lo p tNotePfx
+ret true
+end
+end
+if eq sub ll p 4
+if eq get gBrkBuf add lo p 110
+if eq get gBrkBuf add lo add p 1 111
+if eq get gBrkBuf add lo add p 2 116
+if eq get gBrkBuf add lo add p 3 101
+ret true
+end
+end
+end
+end
+end
 ret false
 end
-if ge get gFixLen 0 1850
+
+fn brk_find_fn_lo anchor ulong to ulong
+lo = ulong 0
+if gt anchor 64
+lo = sub anchor 64
+end
+i = anchor
+while true bound 65
+if brk_line_starts_fn i
+ret i
+end
+if le i lo
+break
+end
+i = sub i 1
+end
+ret lo
+end
+
+fn brk_find_fn_hi anchor ulong nbl ulong to ulong
+hi = sub nbl 1
+if lt add anchor 64 hi
+hi = add anchor 64
+end
+i = add anchor 1
+while le i hi bound 65
+if brk_line_is_topdecl i
+if gt i 0
+ret sub i 1
+end
+ret ulong 0
+end
+i = add i 1
+end
+ret hi
+end
+
+fn brk_line_ends_get_1arg li ulong to bool
+lo = get gBrkOff li
+ll = get gBrkLen li
+while gt ll 0 bound 1024
+c = get gBrkBuf add lo sub ll 1
+if or eq c 32 or eq c 9 eq c 13
+ll = sub ll 1
+else
+break
+end
+end
+if lt ll 5
+ret false
+end
+endp = add lo ll
+p = endp
+while gt p lo bound 1024
+c2 = get gBrkBuf sub p 1
+if or eq c2 32 eq c2 9
+break
+end
+p = sub p 1
+end
+if eq p endp
+ret false
+end
+if lt sub p lo 4
+ret false
+end
+if eq get gBrkBuf sub p 4 103
+if eq get gBrkBuf sub p 3 101
+if eq get gBrkBuf sub p 2 116
+if eq get gBrkBuf sub p 1 32
+if eq sub p 4 lo
+ret true
+end
+prev = get gBrkBuf sub p 5
+if or eq prev 32 eq prev 9
+ret true
+end
+end
+end
+end
+end
+ret false
+end
+
+fn brk_line_has_get li ulong to bool
+lo = get gBrkOff li
+ll = get gBrkLen li
+if lt ll 4
+ret false
+end
+lim = sub add lo ll 3
+i = lo
+while lt i lim bound 1024
+if eq get gBrkBuf i 103
+if eq get gBrkBuf add i 1 101
+if eq get gBrkBuf add i 2 116
+if eq get gBrkBuf add i 3 32
+ret true
+end
+end
+end
+end
+i = add i 1
+end
+ret false
+end
+
+fn compute_tight_brk_window ec ulong el ulong to bool
+nbl = get gState 12
+if eq nbl 0
+ret false
+end
+if eq ec 15
+el0 = ulong 0
+if gt el 0
+el0 = sub el 1
+end
+ce = el0
+if ge ce nbl
+ce = sub nbl 1
+else
+if brk_line_is_topdecl ce
+if gt ce 0
+ce = sub ce 1
+end
+end
+end
+while gt ce 0 bound 256
+if eq brk_line_is_blank_or_note ce false
+break
+end
+ce = sub ce 1
+end
+fn_lo = brk_find_fn_lo ce
+ws = ce
+we = ce
+pb = add ulong 36 add get gBrkLen ce 9
+while gt ws fn_lo bound 8
+if ge add sub we ws 1 7
+break
+end
+nl = add get gBrkLen sub ws 1 9
+if gt add pb nl WIN_MAX_BYTES
+break
+end
+ws = sub ws 1
+pb = add pb nl
+end
+put gState 15 ws
+put gState 16 we
+put gState 17 add add sub we ws 1 1
+ret true
+end
+anc = ulong 0
+if gt el 0
+anc = sub el 1
+end
+if ge anc nbl
+anc = sub nbl 1
+end
+if eq ec 4
+if eq brk_line_ends_get_1arg anc false
+if gt anc 0
+if brk_line_ends_get_1arg sub anc 1
+anc = sub anc 1
+else
+if gt anc 1
+if brk_line_ends_get_1arg sub anc 2
+anc = sub anc 2
+else
+if eq brk_line_has_get anc false
+if brk_line_has_get sub anc 1
+anc = sub anc 1
+end
+end
+end
+else
+if eq brk_line_has_get anc false
+if brk_line_has_get sub anc 1
+anc = sub anc 1
+end
+end
+end
+end
+end
+end
+end
+fn_lo = brk_find_fn_lo anc
+fn_hi = brk_find_fn_hi anc nbl
+ws = anc
+we = anc
+pb = add ulong 52 mul add get gBrkLen anc 8 2
+if eq ec 16
+if gt ws fn_lo
+nl = add get gBrkLen sub ws 1 8
+if le add pb nl WIN_MAX_BYTES
+ws = sub ws 1
+pb = add pb nl
+end
+end
+dn_lim = ulong 6
+while lt we fn_hi bound 8
+if ge add sub we ws 1 8
+break
+end
+if eq dn_lim 0
+break
+end
+nl = add get gBrkLen add we 1 8
+if gt add pb nl WIN_MAX_BYTES
+break
+end
+we = add we 1
+pb = add pb nl
+dn_lim = sub dn_lim 1
+end
+while lt add sub we ws 1 8 bound 8
+prog = false
+if gt ws fn_lo
+nl = add get gBrkLen sub ws 1 8
+if le add pb nl WIN_MAX_BYTES
+ws = sub ws 1
+pb = add pb nl
+prog = true
+end
+end
+if lt add sub we ws 1 8
+if lt we fn_hi
+nl2 = add get gBrkLen add we 1 8
+if le add pb nl2 WIN_MAX_BYTES
+we = add we 1
+pb = add pb nl2
+prog = true
+end
+end
+end
+if eq prog false
+break
+end
+end
+put gState 15 ws
+put gState 16 we
+put gState 17 anc
+ret true
+end
+while lt add sub we ws 1 7 bound 8
+prog = false
+if lt we fn_hi
+nl = add get gBrkLen add we 1 8
+if le add pb nl WIN_MAX_BYTES
+we = add we 1
+pb = add pb nl
+prog = true
+end
+end
+if lt add sub we ws 1 7
+if gt ws fn_lo
+nl2 = add get gBrkLen sub ws 1 8
+if le add pb nl2 WIN_MAX_BYTES
+ws = sub ws 1
+pb = add pb nl2
+prog = true
+end
+end
+end
+if eq prog false
+break
+end
+end
+put gState 15 ws
+put gState 16 we
+put gState 17 anc
+ret true
+end
+
+fn fix_add_txt t view uchar * to void
+p = get gFixLen 0
+n = len t
+for i ulong n bound 64
+if lt p 2040
+put gFixBuf p get t i
+p = add p 1
+end
+end
+put gFixLen 0 p
+end
+
+fn fix_num v ulong to void
+n = u64_to_tmp v
+p = get gFixLen 0
+for i ulong n bound 32
+if lt p 2040
+put gFixBuf p get gTmpNum i
+p = add p 1
+end
+end
+put gFixLen 0 p
+end
+
+fn build_pair_window kind ulong idx ulong to bool
+index_brk_lines
+ec = get gState 2
+el = get gState 3
+if eq compute_tight_brk_window ec el false
+ret false
+end
+ws = get gState 15
+we = get gState 16
+tgt = get gState 17
+nl_orig = get gState 0
+if eq kind 0
+if ne ec 15
+ret false
+end
+if lt idx ws
+ret false
+end
+if gt idx add we 1
+ret false
+end
+if ge add we 1 nl_orig
+ret false
+end
+prm_clr
+prm_txt tNoteErr
+prm_num ec
+prm_txt tNoteLine
+prm_num tgt
+prm_txt tNl
+for li ulong add sub we ws 1 bound 16
+ln = add ws li
+prm_txt tNoteNum
+prm_num add li 1
+prm_txt tColonSp
+prm_add_brk get gBrkOff ln get gBrkLen ln
+prm_txt tNl
+end
+prm_txt tNoteIns
+fix_clr
+fix_add_txt tPatchI
+fix_num sub idx ws
+fix_nl
+fix_add_file get gLineOff idx get gLineLen idx
+fix_nl
+fix_add_txt tNoteOk
+if gt get gPrmLen 0 280
+ret false
+end
+if gt get gFixLen 0 120
 ret false
 end
 ret true
+end
+if eq ec 15
+ret false
+end
+if ne idx tgt
+ret false
+end
+if ge we nl_orig
+ret false
+end
+prm_clr
+prm_txt tNoteErr
+prm_num ec
+prm_txt tNl
+for li2 ulong add sub we ws 1 bound 16
+ln2 = add ws li2
+if eq ln2 tgt
+prm_txt tNoteGt
+else
+prm_txt tNoteBar
+end
+prm_add_brk get gBrkOff ln2 get gBrkLen ln2
+prm_txt tNl
+end
+prm_txt tNoteBad
+prm_txt tNoteBar
+prm_add_brk get gBrkOff tgt get gBrkLen tgt
+prm_txt tNl
+prm_txt tNoteFix
+fix_clr
+fix_add_file get gLineOff idx get gLineLen idx
+fix_nl
+fix_add_txt tNoteOk
+if gt get gPrmLen 0 290
+ret false
+end
+if gt get gFixLen 0 180
+ret false
+end
+ret true
+end
+
+fn dump_rlvr_task kind ulong ec ulong el ulong to void
+if eq get gLens 9 0
+ret
+end
+rcnt = get gState 13
+if ge rcnt get gState 14
+ret
+end
+id = add rcnt 1
+p = ulong 0
+rl = get gLens 9
+for i ulong rl bound 2048
+put gPathC p get gRlvrDir i
+p = add p 1
+end
+for i2 ulong len tRlvrTr bound 16
+put gPathC p get tRlvrTr i2
+p = add p 1
+end
+dn = u64_to_tmp id
+for i3 ulong dn bound 16
+put gPathC p get gTmpNum i3
+p = add p 1
+end
+for i4 ulong len tDotBrk bound 32
+put gPathC p get tDotBrk i4
+p = add p 1
+end
+put gLens 7 p
+fd = fopen gPathC 0 p 577 420
+if lt fd 0
+ret
+end
+blen = get gState 1
+off = ulong 0
+while lt off blen bound 65536
+k = write int fd gBrkBuf off sub blen off
+if le k 0
+break
+end
+off = add off ulong k
+end
+z0 = fclose int fd
+mfd = get gFds 2
+if ge mfd 0
+w0 = write mfd tRlvrTr 1 2
+wnum mfd id
+w1 = write mfd tTab 0 1
+wnum mfd kind
+w2 = write mfd tTab 0 1
+wnum mfd ec
+w3 = write mfd tTab 0 1
+wnum mfd el
+w4 = write mfd tNl 0 1
+end
+put gState 13 id
+end
+
+fn emit_turn2_err16 idx ulong ws ulong we ulong fd int to void
+lo = get gLineOff idx
+ll = get gLineLen idx
+p = lo
+lim = add lo ll
+while lt p lim bound 128
+c = get gFileBuf p
+if ne c 32
+if ne c 9
+break
+end
+end
+p = add p 1
+end
+vs = p
+while lt p lim bound 128
+c2 = get gFileBuf p
+if or eq c2 32 or eq c2 9 eq c2 61
+break
+end
+p = add p 1
+end
+if le p vs
+ret
+end
+vl = sub p vs
+prm_clr
+prm_txt tNoteErr
+prm_num ulong 16
+prm_txt tNl
+prm_txt tNoteGt
+prm_add_brk get gBrkOff idx get gBrkLen idx
+prm_txt tNl
+prm_txt tNoteErr3Tok
+p0 = get gPrmLen 0
+for vi ulong vl bound 64
+if lt p0 2040
+put gPrmBuf p0 get gFileBuf add vs vi
+p0 = add p0 1
+end
+end
+put gPrmLen 0 p0
+prm_txt tNl
+prm_txt tNoteBad
+prm_txt tNoteBar
+prm_add_brk get gBrkOff idx get gBrkLen idx
+prm_txt tNl
+prm_txt tNoteFix
+if gt get gPrmLen 0 320
+ret
+end
+w0 = write fd gPrmBuf 0 get gPrmLen 0
+w1 = write fd gFixBuf 0 get gFixLen 0
+w2 = write fd gZeroByte 0 1
 end
 
 fn verify_and_emit kind ulong idx ulong is_val bool to bool
@@ -1270,10 +1820,16 @@ end
 w0 = write fd gPrmBuf 0 get gPrmLen 0
 w1 = write fd gFixBuf 0 get gFixLen 0
 w2 = write fd gZeroByte 0 1
+if eq kind 1
+emit_turn2_err16 idx get gState 15 get gState 16 fd
+end
 if is_val
 put gState 7 add get gState 7 1
 else
 put gState 6 add get gState 6 1
+if eq rem get gState 6 35 0
+dump_rlvr_task kind get gState 2 get gState 3
+end
 end
 put gKindCnt kind add get gKindCnt kind 1
 ret true
@@ -1290,21 +1846,43 @@ compute_fn_spans
 nl = get gState 0
 is_val = eq rem fidx 20 0
 put gState 10 add get gState 10 1
-per_file = ulong 0
-for k ulong 6 bound 6
+for ki ulong 6 bound 6
 if ge add get gState 6 get gState 7 get gState 9
 break
+end
+k = ulong 0
+k_lim = ulong 3
+if eq ki 0
+k = ulong 5
+k_lim = ulong 6
+end
+if eq ki 1
+k = ulong 4
+k_lim = ulong 5
+end
+if eq ki 2
+k = ulong 3
+k_lim = ulong 3
+end
+if eq ki 3
+k = ulong 1
+k_lim = ulong 3
+end
+if eq ki 4
+k = ulong 0
+k_lim = ulong 3
+end
+if eq ki 5
+k = ulong 2
+k_lim = ulong 1
 end
 per_k = ulong 0
 tries_k = ulong 0
 for li ulong nl bound 1024
-if ge per_k 2
+if ge per_k k_lim
 break
 end
-if ge per_file 6
-break
-end
-if ge tries_k 6
+if ge tries_k 20
 break
 end
 if gt get gFnEnd li 0
@@ -1312,7 +1890,6 @@ if apply_mut k li
 tries_k = add tries_k 1
 if verify_and_emit k li is_val
 per_k = add per_k 1
-per_file = add per_file 1
 end
 end
 end
@@ -1394,7 +1971,32 @@ put gLens 2 ulong r3
 put gLens 3 ulong r4
 put gState 9 parse_u64_pathA ulong r5
 if eq get gState 9 0
-put gState 9 ulong 3000
+put gState 9 ulong 6000
+end
+put gLens 9 ulong 0
+put gState 13 ulong 0
+put gState 14 ulong 0
+put gFds 2 int -1
+if ge ac 9
+r6 = argread 7 gRlvrDir 0 2040
+r7 = argread 8 gPathA 0 64
+if gt r6 0
+if gt r7 0
+put gLens 9 ulong r6
+put gState 14 parse_u64_pathA ulong r7
+mp = ulong 0
+for mi ulong ulong r6 bound 2048
+put gPathC mp get gRlvrDir mi
+mp = add mp 1
+end
+for mi2 ulong len tRlvrMan bound 32
+put gPathC mp get tRlvrMan mi2
+mp = add mp 1
+end
+fd_rm = fopen gPathC 0 mp 577 420
+put gFds 2 int fd_rm
+end
+end
 end
 if eq read_tsv_file false
 ret 10
@@ -1447,6 +2049,9 @@ end
 end
 z0 = fclose int fd_tr
 z1 = fclose int fd_va
+if ge get gFds 2 0
+z2 = fclose get gFds 2
+end
 wout tMsgDone
 wnum 1 get gState 6
 wout tMsgVal
@@ -1455,6 +2060,8 @@ wout tMsgDisc
 wnum 1 get gState 8
 wout tMsgFiles
 wnum 1 get gState 10
+wout tMsgRlvr
+wnum 1 get gState 13
 wout tNl
 ret 0
 end

@@ -16,13 +16,13 @@ fi
 echo "PASS: LICENSE sha256 verified ($GOT_LIC)"
 
 # 2. Verify required spec, proof, and receipt docs exist
-for f in NOTICE README.md AGENTS.md docs/FORMATS.md docs/proofs/README.md receipts/DROID_TRAINING_20261211.md train/suites/SHA256SUMS.txt; do
+for f in NOTICE README.md AGENTS.md docs/FORMATS.md docs/proofs/README.md receipts/DROID_TRAINING_20261211.md receipts/DROID_TRAINING_WAVE2_20261211.md train/suites/SHA256SUMS.txt; do
   if [ ! -s "$f" ]; then
     echo "FAIL: missing required file $f" >&2
     exit 1
   fi
 done
-echo "PASS: core specification, proof ledger & 2026-12-11 training receipt files present"
+echo "PASS: core specification, proof ledger & 2026-12-11 Wave 1+2 training receipt files present"
 
 # 3. Verify zero binary checkpoints committed to git
 if find . -maxdepth 4 \( -name "*.ck" -o -name "*.sp" -o -name "*.sp2" -o -name "*.tok" \) | grep -q .; then

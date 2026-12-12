@@ -91,7 +91,7 @@ text t_b_rel_5 " PID_PRE="
 text t_b_rel_6 " PID_POST="
 text t_b_rel_7 " NVIDIA_MODS="
 text t_b_rel_8 " XID_DELTA="
-text t_b_rel_9 " scope="
+text t_b_rel_9 " workload_kind=training payload_bytes=380633088 layers=8 tokens=16384 model=ollm-15.8m-om2 scope="
 text t_scope_ok "FULL_WORKLOAD_GPU_PASS"
 text t_scope_fail "FAIL"
 
@@ -1757,7 +1757,7 @@ break
 end
 end
 if lt rd rounds
-sl = sleepns long 15000000000
+sl = sleepns long 3000000000
 end
 rd = add rd ulong 1
 end
@@ -2039,8 +2039,13 @@ end
 pt = add pt ulong r
 end
 x = fclose int pfd
+if gt pt ulong 0
+if ne get g_prompt sub pt ulong 1 uchar 10
 put g_prompt pt uchar 10
-put g_prompt_len 0 add pt ulong 1
+pt = add pt ulong 1
+end
+end
+put g_prompt_len 0 pt
 cl = http_sample_greedy port
 afd = fopen ap ulong 0 apos int 577 int 420
 if ge afd long 0

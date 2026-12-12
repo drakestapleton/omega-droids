@@ -125,8 +125,14 @@ function applyState(s) {
   els.statusDot.className = `dot ${p.router_18090 ? "dot-live" : p.fleet_18500 ? "dot-warn" : "dot-off"}`;
   els.statusPill.title = p.router_18090 ? "Qwen4 router :18090 live" : "Qwen4 router :18090 standby; local droids and Tier-0 still run";
   renderPopover(s);
+  const prevStage = stage.activeTask?.stage;
+  const prevId = stage.activeTask?.id;
   rail.setTasks(s.tasks);
   stage.setState(s);
+  if (prevId != null && stage.activeTask?.id === prevId && stage.activeTask?.stage !== prevStage) {
+    const t = stage.activeTask;
+    setCaption(t.title, `${t.attribution} · stage ${t.stage}/6 ${t.stage_label} · ${t.safety}`, t.attribution || "Stage");
+  }
 }
 
 function renderPopover(s) {
@@ -156,7 +162,7 @@ function renderPopover(s) {
 
   const p = s.probes || {};
   const rows = [["router :18090", p.router_18090], ["fleetd :18500", p.fleet_18500], ["droid :18098", p.droid_18098], ["omc", p.omc],
-    ["omega-inspector", p.omega_inspector], ["stt-macos", p.stt_macos], ["tts-macos", p.tts_macos], ["TinyStories :18097", "block"]];
+    ["omega-inspector", p.omega_inspector], [p.stt_engine || "stt-macos", p.stt_macos], [p.tts_engine || "tts-macos", p.tts_macos], ["TinyStories :18097", "block"]];
   els.popProbes.innerHTML = rows.map(([k, v]) => {
     const [cls, txt] = v === "block" ? ["p-block", p.tinystories_blocked === false ? "OPEN" : "Blocked"] : v ? ["p-ok", "Ready"] : ["p-off", "Standby"];
     return `<div class="probe"><span>${esc(k)}</span><span class="${cls}">${txt}</span></div>`;
@@ -173,7 +179,7 @@ const stage = new LiveStage({
     setCaption(node.label || node.name, node.sub || node.wire || "", "Node");
   },
   onSelectTask: (id) => rail.openTaskById(Number(id)),
-  onRunInspect: () => runInspector(),
+  onRunInspect: (fp) => runInspector(fp),
   onError: (what, err) => addTranscript("System", `${what} renderer error: ${err?.message || err}`)
 });
 stage.onHome = () => rail.closeDetail();
@@ -201,10 +207,26 @@ const rail = new TaskRail({
     }
     await refreshState();
   },
+  onApply: async (id) => {
+    const r = await postJson("/api/v1/tasks/apply", { id });
+    if (r.ok) {
+      setCaption(`Patch #${id} applied safely (OMCG01)`, "omc rc=0 · inspector CLEAN · OMBTJ01 reversible backup saved.", "Approve");
+      addTranscript("Apply", `#${id} verified patch written safely under OMCG01 (OMBTJ01 undo ready).`);
+      stage.pulse("ready");
+    } else {
+      setCaption(`Apply refused for #${id}`, `HTTP ${r._status} · ${r.error || "verification failed"}`, "OMCG01");
+      addTranscript("OMCG01", `Refused apply for #${id}: HTTP ${r._status} ${r.error || ""}`);
+    }
+    await refreshState();
+    return r;
+  },
   onUndo: async (id) => {
     const r = await postJson("/api/v1/tasks/undo", { id });
-    setCaption(r.ok ? `Task #${id} reopened` : `Undo failed for #${id}`, r.ok ? "OMBTJ01 restored it to its previous list." : r.error || "", "OMBTJ01");
-    if (r.ok) addTranscript("OMBTJ01", `Reopened #${id}.`);
+    const sub = r.ok
+      ? (r.restored ? "OMBTJ01 restored exact original file bytes." : "OMBTJ01 restored it to its previous list.")
+      : (r.error || "");
+    setCaption(r.ok ? (r.restored ? `File restored & task #${id} reopened` : `Task #${id} reopened`) : `Undo failed for #${id}`, sub, "OMBTJ01");
+    if (r.ok) addTranscript("OMBTJ01", r.restored ? `Restored exact original bytes for #${id}.` : `Reopened #${id}.`);
     await refreshState();
     if (r.ok) rail.flash(id);
   },
@@ -272,11 +294,12 @@ async function createTask(title) {
     setCaption("Couldn't add that task", r.error || "", "System");
     return;
   }
-  setCaption(clean, `Task #${r.id} queued in OMDS01 (rev ${r.rev})`, "You");
-  addTranscript("Task", `Added #${r.id}: ${clean}`);
+  setCaption(clean, r.auto_dispatch ? `Task #${r.id} auto-dispatched — streaming live stages over SSE` : `Task #${r.id} queued in OMDS01 (rev ${r.rev})`, "You");
+  addTranscript("Task", `Added #${r.id}: ${clean}${r.auto_dispatch ? " (live auto-dispatch)" : ""}`);
   stage.pulse("dispatch");
   await refreshState();
-  rail.flash(r.id);
+  if (r.auto_dispatch) rail.openTaskById(r.id);
+  else rail.flash(r.id);
 }
 
 async function sendTurn(text) {
@@ -290,7 +313,11 @@ async function sendTurn(text) {
   addTranscript(who, reply);
   setCaption(reply, r.task_id ? `Linked to task #${r.task_id}` : "", who);
   await refreshState();
-  if (r.task_id) rail.flash(r.task_id);
+  if (r.task_id) {
+    const t = state?.tasks?.find((x) => x.id === r.task_id);
+    if (t?.auto_dispatch) rail.openTaskById(r.task_id);
+    else rail.flash(r.task_id);
+  }
   if (voice.liveMode && !voice.muted) {
     voice.speakLocal(reply, {
       onStart: () => els.ribbon.classList.add("is-speaking"),
@@ -299,10 +326,11 @@ async function sendTurn(text) {
   }
 }
 
-async function runInspector() {
+async function runInspector(targetPath = "") {
+  const fp = targetPath || stage.activeTask?.file_path || "/Users/drakestapleton/workspace/omega-droids/cockpit/src/coordinator.om";
   els.cmdOut.classList.remove("hidden");
-  els.cmdOut.textContent = "omega-inspector scan --strict cockpit/src/coordinator.om …";
-  const r = await postJson("/api/v1/inspect", { path: "/Users/drakestapleton/workspace/omega-droids/cockpit/src/coordinator.om" });
+  els.cmdOut.textContent = `omega-inspector scan --strict ${fp} …`;
+  const r = await postJson("/api/v1/inspect", { path: fp });
   const out = String(r.output || "").trim() || `rc=${r.rc}`;
   els.cmdOut.textContent = out;
   stage.setInspectorOutput(out);

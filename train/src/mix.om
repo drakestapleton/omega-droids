@@ -20,7 +20,8 @@ const MAX_HELD_SHAS ulong 2048
 global gState ulong 24
 note 0=seed, 1=repoPct, 2=engBytes, 3=repoBytes, 4=nEngDocs, 5=nRepoDocs
 note 6=nHeldShas, 7=nMixDocs, 8=outEngBytes, 9=outRepoBytes, 10=pkLen, 11=pkCnt
-note 12=repoSkippedHeld, 13=outLen, 14=engOverlap
+note 12=repoSkippedHeld, 13=outLen, 14=engOverlap, 15=prunedSeen
+note 16=synthExclDropped, 17=nExclNotes, 18=nExclBodies, 19=dedupDropped, 20=hasExcl, 21=hasRlvr
 
 global gRng ulong 1
 global gEngBuf uchar 16777216
@@ -52,10 +53,18 @@ global gPathMerges uchar 2048
 global gPathOutOm uchar 2048
 global gPathOutTok uchar 2048
 global gPathTmp uchar 2048
+global gPathExcl uchar 2048
+global gPathRlvr uchar 2048
 global gPathA uchar 4096
 global gPathB uchar 4096
-global gLens ulong 14
-note 0=eng, 1=repo, 2=hsha, 3=bench, 4=tasks, 5=ollm, 6=merges, 7=outOm, 8=outTok, 9=tmp, 10=pathA, 11=pathB
+global gLens ulong 16
+note 0=eng, 1=repo, 2=hsha, 3=bench, 4=tasks, 5=ollm, 6=merges, 7=outOm, 8=outTok, 9=tmp, 10=pathA, 11=pathB, 12=excl, 13=rlvr
+
+global gExclBuf uchar 262144
+global gExclNoteHash ulong 1024
+global gExclBodyHash ulong 1024
+global gDocSeenHash ulong 32768
+global gDocSeenCnt ulong 1
 
 global gPkBuf uchar 16384
 global gWst uchar 8
@@ -63,9 +72,18 @@ global gOutBuf uchar 65536
 global gTmpNum uchar 32
 global gZeroByte uchar 2
 
-text tUsage "usage: mix [--selftest-leak <bench> <tasks.om> <tmp_dir>] | [--selftest-heldout <heldout_shas.txt> <heldout_split.tsv>] | <seed> <repo_pct> <engine.om> <repo-train.om> <heldout_shas.txt> <bench> <tasks.om> <ollm> <merges.bin> <out.om> <out.tok> <tmp_dir>\n"
+text tUsage "usage: mix [--selftest-leak <bench> <tasks.om> <tmp_dir>] | [--selftest-heldout <heldout_shas.txt> <heldout_split.tsv>] | [--selftest-synth-overlap <synth_300.om>] | <seed> <repo_pct> <engine.om> <repo-train.om> <heldout_shas.txt> <bench> <tasks.om> <ollm> <merges.bin> <out.om> <out.tok> <tmp_dir> [exclude_synth.om] [rlvr_extra.om]\n"
 text tSelfLeak "--selftest-leak"
 text tSelfHeld "--selftest-heldout"
+text tSelfSyn "--selftest-synth-overlap"
+text tNoteSay "note say "
+text tNotePfx "note "
+text tFnPfx "fn "
+text tDash "-"
+text tSynPass "SELFTEST_SYNTH_OVERLAP_PASS detected=1 dropped=1\n"
+text tSynFail "SELFTEST_SYNTH_OVERLAP_FAIL overlap was NOT detected\n"
+text tMsgExcl " synth_excl_dropped="
+text tMsgDedup " dedup_dropped="
 text tHex "0123456789abcdef"
 text tNull "/dev/null"
 text tNl "\n"
@@ -759,8 +777,251 @@ end
 tot = add tot ulong r
 end
 z1 = fclose int fd
+if eq get gState 21 1
+if gt tot 0
+if ne get gEngBuf sub tot 1 0
+if lt tot MAX_ENG_BYTES
+put gEngBuf tot uchar 0
+tot = add tot 1
+end
+end
+end
+fd2 = fopen gPathRlvr 0 get gLens 13 0 0
+if ge fd2 0
+while lt tot MAX_ENG_BYTES bound 65536
+remc2 = sub MAX_ENG_BYTES tot
+if gt remc2 65536
+remc2 = ulong 65536
+end
+r2 = read int fd2 gEngBuf tot remc2
+if le r2 0
+break
+end
+tot = add tot ulong r2
+end
+z2 = fclose int fd2
+end
+end
 put gState 2 tot
 ret gt tot 0
+end
+
+fn fnv1a_excl_slice off ulong n ulong to ulong
+h = ulong 14695981039346656037
+for i ulong n bound 8192
+h = xor h ulong get gExclBuf add off i
+h = mul h ulong 1099511628211
+end
+ret h
+end
+
+fn fnv1a_eng_slice off ulong n ulong to ulong
+h = ulong 14695981039346656037
+for i ulong n bound 8192
+h = xor h ulong get gEngBuf add off i
+h = mul h ulong 1099511628211
+end
+ret h
+end
+
+fn excl_match_pfx pos ulong lim ulong pat view uchar * to bool
+pl = len pat
+if gt add pos pl lim
+ret false
+end
+for i ulong pl bound 32
+if ne get gExclBuf add pos i get pat i
+ret false
+end
+end
+ret true
+end
+
+fn eng_match_pfx pos ulong lim ulong pat view uchar * to bool
+pl = len pat
+if gt add pos pl lim
+ret false
+end
+for i ulong pl bound 32
+if ne get gEngBuf add pos i get pat i
+ret false
+end
+end
+ret true
+end
+
+fn load_synth_exclusions to bool
+fd = fopen gPathExcl 0 get gLens 12 0 0
+if lt fd 0
+ret false
+end
+tot = ulong 0
+while lt tot 262000 bound 4096
+r = read int fd gExclBuf tot sub 262000 tot
+if le r 0
+break
+end
+tot = add tot ulong r
+end
+z = fclose int fd
+nn = ulong 0
+nb = ulong 0
+pos = ulong 0
+while lt pos tot bound 32768
+ep = pos
+while lt ep tot bound 1024
+if eq get gExclBuf ep 10
+break
+end
+ep = add ep 1
+end
+if excl_match_pfx pos ep tNoteSay
+ss = add pos len tNoteSay
+se = ep
+while gt se ss bound 8
+if eq get gExclBuf sub se 1 13
+se = sub se 1
+else
+break
+end
+end
+if gt se ss
+if lt nn 1024
+put gExclNoteHash nn fnv1a_excl_slice ss sub se ss
+nn = add nn 1
+end
+end
+end
+if excl_match_pfx pos ep tFnPfx
+bs = add ep 1
+be = bs
+while lt be tot bound 4096
+if eq get gExclBuf be 10
+if lt add be 1 tot
+if eq get gExclBuf add be 1 10
+break
+end
+end
+end
+be = add be 1
+end
+while gt be bs bound 8
+c = get gExclBuf sub be 1
+if eq c 10
+be = sub be 1
+else
+if eq c 13
+be = sub be 1
+else
+break
+end
+end
+end
+if gt be bs
+if lt nb 1024
+put gExclBodyHash nb fnv1a_excl_slice bs sub be bs
+nb = add nb 1
+end
+end
+pos = add be 1
+else
+pos = add ep 1
+end
+end
+put gState 17 nn
+put gState 18 nb
+ret gt nb 0
+end
+
+fn hash_in_excl_notes h ulong to bool
+n = get gState 17
+for i ulong n bound 1024
+if eq get gExclNoteHash i h
+ret true
+end
+end
+ret false
+end
+
+fn hash_in_excl_bodies h ulong to bool
+n = get gState 18
+for i ulong n bound 1024
+if eq get gExclBodyHash i h
+ret true
+end
+end
+ret false
+end
+
+fn doc_seen_add h ulong to bool
+n = get gDocSeenCnt 0
+for i ulong n bound 32768
+if eq get gDocSeenHash i h
+ret true
+end
+end
+if lt n 32768
+put gDocSeenHash n h
+put gDocSeenCnt 0 add n 1
+end
+ret false
+end
+
+fn eng_doc_in_synth_excl p ulong dlen ulong to bool
+if eq get gState 20 0
+ret false
+end
+lim = add p dlen
+pos = p
+while lt pos lim bound 64
+ep = pos
+while lt ep lim bound 1024
+if eq get gEngBuf ep 10
+break
+end
+ep = add ep 1
+end
+if eng_match_pfx pos ep tNotePfx
+ss = add pos len tNotePfx
+se = ep
+while gt se ss bound 8
+if eq get gEngBuf sub se 1 13
+se = sub se 1
+else
+break
+end
+end
+if gt se ss
+if hash_in_excl_notes fnv1a_eng_slice ss sub se ss
+ret true
+end
+end
+end
+if eng_match_pfx pos ep tFnPfx
+bs = add ep 1
+be = lim
+while gt be bs bound 8
+c = get gEngBuf sub be 1
+if eq c 10
+be = sub be 1
+else
+if eq c 13
+be = sub be 1
+else
+break
+end
+end
+end
+if gt be bs
+if hash_in_excl_bodies fnv1a_eng_slice bs sub be bs
+ret true
+end
+end
+break
+end
+pos = add ep 1
+end
+ret false
 end
 
 fn read_repo_file to bool
@@ -809,12 +1070,21 @@ if dig_in_heldout
 put gState 14 add get gState 14 1
 ret false
 end
+if eng_doc_in_synth_excl p dlen
+put gState 16 add get gState 16 1
+else
+dh = fnv1a_eng_slice p dlen
+if doc_seen_add dh
+put gState 19 add get gState 19 1
+else
 if lt nd MAX_DOCS
 put gMixKind nd ulong 0
 put gMixOff nd p
 put gMixLen nd dlen
 nd = add nd 1
 eb = add eb add dlen 1
+end
+end
 end
 end
 p = add q 1
@@ -1139,7 +1409,65 @@ werr tHeldFail
 ret 1
 end
 
-fn load_main_args to bool
+fn run_selftest_synth_overlap to int
+put gState 20 ulong 1
+if eq load_synth_exclusions false
+werr tSynFail
+ret 1
+end
+note Build a synthetic test doc in gEngBuf copying the first fn block from gExclBuf
+pos = ulong 0
+found = false
+while lt pos 65536 bound 4096
+ep = pos
+while lt ep 65536 bound 512
+if eq get gExclBuf ep 10
+break
+end
+ep = add ep 1
+end
+if excl_match_pfx pos ep tFnPfx
+found = true
+break
+end
+pos = add ep 1
+end
+if eq found false
+werr tSynFail
+ret 1
+end
+outp = ulong 0
+for i ulong len tNotePfx bound 16
+put gEngBuf outp get tNotePfx i
+outp = add outp 1
+end
+put gEngBuf outp uchar 120
+outp = add outp 1
+put gEngBuf outp uchar 10
+outp = add outp 1
+p2 = pos
+while lt p2 65536 bound 2048
+c = get gExclBuf p2
+if eq c 10
+if eq get gExclBuf add p2 1 10
+put gEngBuf outp uchar 10
+outp = add outp 1
+break
+end
+end
+put gEngBuf outp c
+outp = add outp 1
+p2 = add p2 1
+end
+if eng_doc_in_synth_excl 0 outp
+wout tSynPass
+ret 0
+end
+werr tSynFail
+ret 1
+end
+
+fn load_main_args ac long to bool
 r0 = argread 1 gPathA 0 64
 r1 = argread 2 gPathB 0 64
 r2 = argread 3 gPathEng 0 2040
@@ -1203,6 +1531,36 @@ put gLens 6 ulong r8
 put gLens 7 ulong r9
 put gLens 8 ulong r10
 put gLens 9 ulong r11
+put gState 20 ulong 0
+put gState 21 ulong 0
+if ge ac 14
+r12 = argread 13 gPathExcl 0 2040
+if gt r12 0
+if ne r12 1
+put gLens 12 ulong r12
+put gState 20 ulong 1
+else
+if ne get gPathExcl 0 45
+put gLens 12 ulong r12
+put gState 20 ulong 1
+end
+end
+end
+end
+if ge ac 15
+r13 = argread 14 gPathRlvr 0 2040
+if gt r13 0
+if ne r13 1
+put gLens 13 ulong r13
+put gState 21 ulong 1
+else
+if ne get gPathRlvr 0 45
+put gLens 13 ulong r13
+put gState 21 ulong 1
+end
+end
+end
+end
 ret true
 end
 
@@ -1210,9 +1568,17 @@ fn main to int
 sha_init_k
 put gZeroByte 0 uchar 0
 ac = argcnt
-if ge ac 4
+if ge ac 3
 r1 = argread 1 gPathA 0 4090
 if gt r1 0
+if pathA_eq_txt ulong r1 tSelfSyn
+rx = argread 2 gPathExcl 0 2040
+if lt rx 1
+ret 2
+end
+put gLens 12 ulong rx
+ret run_selftest_synth_overlap
+end
 if pathA_eq_txt ulong r1 tSelfLeak
 if lt ac 5
 ret 2
@@ -1235,6 +1601,9 @@ put gLens 9 ulong rd
 ret run_selftest_leak
 end
 if pathA_eq_txt ulong r1 tSelfHeld
+if lt ac 4
+ret 2
+end
 rh = argread 2 gPathHSha 0 2040
 rs = argread 3 gPathEng 0 2040
 if lt rh 1
@@ -1253,13 +1622,18 @@ if lt ac 13
 werr tUsage
 ret 2
 end
-if eq load_main_args false
+if eq load_main_args ac false
 werr tUsage
 ret 2
 end
 put gRng 0 get gState 0
 if eq load_heldout_shas false
 ret 10
+end
+if eq get gState 20 1
+if eq load_synth_exclusions false
+ret 14
+end
 end
 if eq read_eng_file false
 ret 11
@@ -1304,6 +1678,10 @@ wout tMsgSkip
 wnum 1 get gState 12
 wout tMsgPruned
 wnum 1 get gState 15
+wout tMsgExcl
+wnum 1 get gState 16
+wout tMsgDedup
+wnum 1 get gState 19
 wout tMsgSeen
 ret 0
 end
