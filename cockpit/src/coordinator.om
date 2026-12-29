@@ -83,7 +83,7 @@ text co_j_p7 ",\"tts_macos\":"
 text co_j_p8 "\",\"coordinator_model\":\"qwen4-35b-a3b-nvfp4\",\"mux_batch\":8,\"tinystories_blocked\":true}"
 
 text co_j_nodes "[{\"id\":\"spark\",\"name\":\"DGX Spark GB10\",\"role\":\"Coordinator + Training\",\"addr\":\"192.168.1.108\",\"services\":[\"qwen4 :18090 B=8\",\"fleetd :18500\",\"droid :18098\"],\"online\":"
-text co_j_n2 "},{\"id\":\"macbook\",\"name\":\"MacBook ARM64\",\"role\":\"Omega Studio Cockpit + On-Device Voice\",\"addr\":\"127.0.0.1\",\"services\":[\"hub pure-OM2\",\"stt-macos\",\"tts-macos\",\"omc\"],\"online\":true},{\"id\":\"pi5\",\"name\":\"Raspberry Pi 5 Hub\",\"role\":\"OMKP v2 STARK Edge + Interplane\",\"addr\":\"192.168.1.192\",\"services\":[\"stark :9490\",\"interplane.io\",\"0x88B5 L2\"],\"online\":"
+text co_j_n2 "},{\"id\":\"macbook\",\"name\":\"MacBook ARM64\",\"role\":\"Omega Studio Cockpit + On-Device Voice\",\"addr\":\"127.0.0.1\",\"services\":[\"hub pure-OM2\",\"stt-macos\",\"tts-macos\",\"omc\"],\"online\":true},{\"id\":\"pi5\",\"name\":\"Raspberry Pi 5 Hub\",\"role\":\"OMKP v2 STARK Edge\",\"addr\":\"192.168.1.192\",\"services\":[\"stark :9490\",\"web :443\",\"0x88B5 L2\"],\"online\":"
 text co_j_n3 "}]"
 
 text co_j_s1 "{\"ok\":true,\"service\":\"omega-studio-cockpit\",\"backend\":\"pure-om-2\",\"platform\":\""

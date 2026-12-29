@@ -54,9 +54,9 @@ Trained on **`1,945` `omc`-verified pure `.om` scientific programs** (`1,025` v1
 | **`sci_evidentia`** | `300` (`66,225 B`) | `37.0x` | `5.2811 -> 0.4458` | **`10/10` (`100%`)** | `c3cad2c58c14818e...4123a6ae` | `0.5559` | **`SPARK-VERIFIED`** (`exit 61` + `OMKP` ok) |
 | **`sci_adversary`** | `300` (`68,690 B`) | `38.5x` | `5.3372 -> 0.3915` | **`10/10` (`100%`)** | `415acd42c07cea6a...a303455` | `0.5302` | **`SPARK-VERIFIED`** (`exit 61` + `OMKP` ok) |
 
-Full receipts: [`receipts/SCIENCE_DROID_COUNCIL_20261128.md`](receipts/SCIENCE_DROID_COUNCIL_20261128.md) · [`receipts/SCIENCE_DROID_COUNCIL_V2_EVIDENTIA_BIO.md`](receipts/SCIENCE_DROID_COUNCIL_V2_EVIDENTIA_BIO.md) · [`receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md`](receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md) · Interplane mirror: [interplane.io/drakestapleton/omega-droids](https://interplane.io/drakestapleton/omega-droids) · Lean 4 base: [`docs/proofs/OmkBaseProofs.lean`](docs/proofs/OmkBaseProofs.lean) (`sha256: a477d1f6...855ad67`).
+Full receipts: [`receipts/SCIENCE_DROID_COUNCIL_20261128.md`](receipts/SCIENCE_DROID_COUNCIL_20261128.md) · [`receipts/SCIENCE_DROID_COUNCIL_V2_EVIDENTIA_BIO.md`](receipts/SCIENCE_DROID_COUNCIL_V2_EVIDENTIA_BIO.md) · [`receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md`](receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md) · Lean 4 base: [`docs/proofs/OmkBaseProofs.lean`](docs/proofs/OmkBaseProofs.lean) (`sha256: a477d1f6...855ad67`).
 
-> **Binary Policy:** Never commit `.ck`, `.sp`, or `.sp2` binary checkpoints to git. Crystallized `.sp2` strands are published on **Interplane Strand Exchange** (`https://interplane.io/strands/`); this repository commits only text receipts and SHA-256 digests.
+> **Binary Policy:** Never commit `.ck`, `.sp`, or `.sp2` binary checkpoints to git. Crystallized `.sp2` strands are published on the **strand exchange** (`https://github.com/drakestapleton/omega-droids`); this repository commits only text receipts and SHA-256 digests.
 
 ---
 
@@ -80,7 +80,7 @@ Full receipts: [`receipts/SCIENCE_DROID_COUNCIL_20261128.md`](receipts/SCIENCE_D
 | Repository | Pinned Commit | Verified Capability |
 |---|---|---|
 | [`omega-helix`](https://github.com/drakestapleton/omega-helix) | `ffc927b` (`v1.0.0` `4f8a4c5`) | `v1.0.0` Sovereign `OLLMSP02` W4 Science Council closure (`936.30 TFLOP/s` bare-metal GB10 VFIO `16x8x128` GEMM, `XID_DELTA=0`, see [`receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md`](receipts/V1_SOVEREIGN_SCIENCE_COUNCIL_20261128.md)), live Pi 5 `OMKP v2` 128-bit $\mathbb{F}_{p^8}$ STARK edge verifier (`proven_johnson_bits=102`, `conjectured_soundness_bits=204`, `extension_degree=8`, `blowup=8`, `queries=68`), 3-node unified Telepathy Fabric (`telepathy_l2.om` + `telepathy_mac.om` across Spark + Pi 5 + MacBook `en6`: `216,000` wire frames, `436-528 us` RTT, 128-bit Poseidon2 capability MACs, [`receipts/TELEPATHY_L2_MULTIHOST_SOAK_20261129.md`](receipts/TELEPATHY_L2_MULTIHOST_SOAK_20261129.md)), `omrun` Refinery-wired disposable runner, and D1-D4 (`omz_unfold.om`, `omh_resonance.om`) |
-| `omega-fleet` *(Interplane)* | `b6a0677` | `0.938 ms` `execpure` sandbox, `3.65 us` `OMEGA-MEMO` hit, `3.11 ms` 3-of-4 BFT quorum, `192,566 frames/sec` HMAC-SHA256 `ocb2:` wake |
+| `omega-fleet` *(Forge)* | `b6a0677` | `0.938 ms` `execpure` sandbox, `3.65 us` `OMEGA-MEMO` hit, `3.11 ms` 3-of-4 BFT quorum, `192,566 frames/sec` HMAC-SHA256 `ocb2:` wake |
 | [`omega-resir`](https://github.com/drakestapleton/omega-resir) | `945e509` | `resir_bot` / `resir_bot_linux` Tier-0 deterministic auditor (`< 5 ms`, 0 LLM tokens), `OMCG01` refusal, `OMBTJ01` undo journal |
 | [`omega-refinery`](https://github.com/drakestapleton/omega-refinery) | `1ead4a4` | 24/7 pure-OM-2 Formula & Kernel Refinery (`refinery-droid-bridge` `OMKP` v2 / `T-002` non-English router + `18,512`-byte `OLLMSP02` W4 `refinery_math.sp2` strand `rc=61` tamper check + `11/11` Lean 4 theorems in `RefinerySeal.lean`, [`receipts/REFINERY_DROID_BRIDGE_20261129.md`](receipts/REFINERY_DROID_BRIDGE_20261129.md)) |
 | [`omega-telepathy`](https://github.com/drakestapleton/omega-telepathy) | `57eb598` | Standalone 3-node unified Layer-2 `0x88B5` + `en6` Mach-O Telepathy Fabric across Spark + Pi 5 + MacBook (`216,000` wire frames, `436-528 us` RTT, 128-bit Poseidon2 capability MACs, `0` drops, `72,000/72,000` negative controls rejected, [`receipts/TELEPATHY_L2_MULTIHOST_SOAK_20261129.md`](receipts/TELEPATHY_L2_MULTIHOST_SOAK_20261129.md)) |
@@ -98,4 +98,4 @@ Full receipts: [`receipts/SCIENCE_DROID_COUNCIL_20261128.md`](receipts/SCIENCE_D
 ## License & Notice
 
 Licensed under the [MIT License](LICENSE) (see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)).
-Website: [aienos.com/droids](https://www.aienos.com/droids/) · Forge: [interplane.io/forge](https://interplane.io/forge/) · GitHub: [omega-droids](https://github.com/drakestapleton/omega-droids)
+Website: [aienos.com/droids](https://www.aienos.com/droids/) · GitHub: [omega-droids](https://github.com/drakestapleton/omega-droids)

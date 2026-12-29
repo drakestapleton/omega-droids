@@ -593,7 +593,7 @@ export class Constellation {
         label: "Pi 5 Edge",
         shortTag: "PI5",
         sub: "192.168.1.192 · OMKP v2 128-bit F_{p^8} Verifier",
-        wire: "0x88B5 L2 · :9490 · interplane.io",
+        wire: "0x88B5 L2 · :9490 · public edge",
         online: piOnline,
         statusText: piOnline ? "ONLINE" : "STANDBY",
         tasks: [],

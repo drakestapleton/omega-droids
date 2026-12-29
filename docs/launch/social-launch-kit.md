@@ -40,7 +40,7 @@ First specialists out of the gate: the **3-Droid Science Council** trained & cry
 - `sci_verify` — `3,664 B` `.sp2` (`86100527...5033b1b1`), `27.3x` `.omg->.omk`, `0.2823` BPB, `10/10` compile
 
 All 3 pass 1-bit tamper refusal (`exit 61`) & `OMKP` firewall.
-Strands: https://interplane.io/strands/
+Strands: https://github.com/drakestapleton/omega-droids
 
 ### Post 5 (Format Consolidation & Silicon Receipts)
 We consolidated the entire droid format stack into 8 clean layers (`docs/FORMATS.md`):
@@ -60,7 +60,7 @@ Nothing is for sale. Open DevTools -> Network on https://www.aienos.com/droids/ 
 
 Clone & check locally (Apache-2.0 WITH LLVM-exception):
 `git clone https://github.com/drakestapleton/omega-droids.git`
-Forge: https://interplane.io/forge/
+GitHub: https://github.com/drakestapleton
 
 And read what is still `NOT RUN` (physical multi-node RDMA soak) right beside what is verified today.
 
@@ -82,5 +82,5 @@ Omega Droids are pure seeded-Omega (`.om`) autonomous workers with three concret
 What is NOT run yet (listed in plain sight on the page): physical multi-node RDMA soak of `telepathy.om` across separate physical hosts is `NOT RUN` (host/Spark + Lean 4 verified only).
 
 Everything is Apache-2.0 WITH LLVM-exception, zero login, zero cookies, zero trackers (check DevTools -> Network).
-Repo: https://github.com/drakestapleton/omega-droids (Forge: https://interplane.io/forge/)
+Repo: https://github.com/drakestapleton/omega-droids
 Happy to answer questions about the Lean 4 proofs, the `.omk` motif format, or `execpure` sandboxing!
