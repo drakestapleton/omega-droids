@@ -1,3 +1,7 @@
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="media/hub/droids-light.webp"><source media="(prefers-color-scheme: dark)" srcset="media/hub/droids.webp"><img src="media/hub/droids.webp" width="100%" alt="Six droids, Physics, Math, Checking, Biology, Evidence and Challenge, each raise a receipt."></picture></p>
+
+<p align="center"><a href="https://github.com/drakestapleton">All my projects</a></p>
+
 # Omega Droids
 
 > **Public Lighthouse & Zero-Ask Pledge:** Nothing is for sale here. There is no login, no email wall, no waitlist, no tracker, and no telemetry. Every tool in the droid stack is pure seeded Omega (`.om`) with zero C, zero Python, and zero Docker on the runtime path.
@@ -64,7 +68,7 @@ Full receipts: [`receipts/SCIENCE_DROID_COUNCIL_20261128.md`](receipts/SCIENCE_D
 
 | Extension | Magic / Spec | Role |
 |---|---|---|
-| **`.om`** | Seeded OM-2 source | Human-readable Omega source viewport |
+| **`.om`** | Seeded OM-2 source | Human-readable Omegese source viewport |
 | **`.omg`** | `OMGC` (`V=256`) | Canonical De Bruijn AST token stream (`ollm omg pack/decode/samp`, `O(1)` bitmask) |
 | **`.omk`** | `OMK01` (`V=1024`) | Hierarchical Re-Pair motif DAG (`16`-byte header + `4`-byte/motif table + 10-bit packed tokens, `basis_hash`-sealed) |
 | **`.omz`** | `OMZ01` (`960..1023`) | 64 variational generator tokens unfolding Hamiltonian/Noether specs into `.omk` (`OmzSymplectic.lean`) |
